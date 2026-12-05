@@ -120,6 +120,7 @@ class TestCliWeekly:
         src_root = Path(__file__).resolve().parents[1] / "src"
         result = subprocess.run(
             [sys.executable, "-m", "okr_core", "weekly", "2026-W23"],
+            check=False,
             capture_output=True,
             text=True,
             env=_subprocess_env(integration_env, src_root),
@@ -149,6 +150,7 @@ class TestCliWeekly:
 
         result = subprocess.run(
             [sys.executable, "-m", "okr_core", "weekly", "invalid"],
+            check=False,
             capture_output=True,
             text=True,
             env=env,
@@ -168,6 +170,7 @@ class TestCliWeekly:
         src_root = Path(__file__).resolve().parents[1] / "src"
         result = subprocess.run(
             [sys.executable, "-m", "okr_core", "weekly", "2026-W23"],
+            check=False,
             capture_output=True,
             text=True,
             env=_subprocess_env(
