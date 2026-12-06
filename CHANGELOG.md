@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- Section helpers: `find_section`, `append_to_section`, `replace_section`, and `DuplicateSectionError`
+- Edit guard: `check_edit` and `Violation`, plus the `python -m marginalia guard` CLI
+- Skills `review`, `ghostwrite`, `observe`, `append`, and `callout` (`skills/*/SKILL.md`), with their apply logic packaged as `marginalia.skills` and run via `python -m marginalia skill <name> <input>`
+- Minimal host `marginalia.host` with the `host` extra and `examples/minimal-host/`
+- Section specs with heading levels (`"### Log"`) and a `parent` section
+
+### Changed
+
+- README rewritten for 0.2.0
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
