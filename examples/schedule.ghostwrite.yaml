@@ -1,0 +1,28 @@
+# Example mltgnt PersonaScheduler jobs: collect materials, then run ghostwrite in sequence.
+# The host registers the `collect` action: it prints materials v1 JSON to stdout.
+# If `items` is empty, exit with code 1 so chained jobs are skipped (`on_exit.nonzero: skip`).
+# The host passes `notes_dir` and `ghostwrite_heading` in each declaration context.
+# Persona definitions (prompts, models) live in the host, not in this repository.
+
+jobs:
+  - id: ghostwrite-collect
+    mode: scheduled
+    every_day_at: "23:30"
+    action: collect
+    notify: silent
+    on_exit:
+      nonzero: skip
+    action_args:
+      command:
+        - echo
+        - '{"version":1,"items":[{"date":"2026-06-01","materials":[{"time":"2026-06-01T20:00:00+00:00","source":"chat","text":"Quiet evening."}]}]}'
+
+  - id: ghostwrite
+    mode: chained
+    chain_every_run: true
+    depends_on: [ghostwrite-collect]
+    action: skill
+    notify: silent
+    action_args:
+      skill: ghostwrite
+      persona: narrator
