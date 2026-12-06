@@ -132,9 +132,15 @@ def test_invalid_payload_writes_nothing(tmp_path: Path) -> None:
     note.write_text("## Notes\nkeep\n", encoding="utf-8")
 
     cases: list[object] = [
-        ["not", "a", "dict"],
+        [{"date": "2026-06-01", "body": "x"}],
         {"version": 2, "items": [{"date": "2026-06-01", "body": "x"}]},
-        {"version": 1, "items": [{"date": "2026-13-01", "body": "x"}]},
+        {
+            "version": 1,
+            "items": [
+                {"date": "2026-06-01", "body": "x"},
+                {"date": "2026-13-01", "body": "y"},
+            ],
+        },
         {
             "version": 1,
             "items": [
