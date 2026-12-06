@@ -1,0 +1,219 @@
+"""Ghostwrite skill apply script (Issue #8837)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+APPLY_SCRIPT = REPO_ROOT / "skills" / "ghostwrite" / "scripts" / "apply.py"
+
+
+def _run_apply(input_path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(APPLY_SCRIPT), str(input_path)],
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        check=False,
+    )
+
+
+def _declaration_path(
+    tmp_path: Path,
+    *,
+    items: list[dict[str, str]],
+    notes_dir: Path,
+    ghostwrite_heading: str = "Ghostwritten",
+    version: int = 1,
+    payload: object | None = None,
+    context: dict[str, str] | None = None,
+) -> Path:
+    ctx = {
+        "notes_dir": str(notes_dir.resolve()),
+        "ghostwrite_heading": ghostwrite_heading,
+    }
+    if context is not None:
+        ctx.update(context)
+    body_payload: dict[str, object] = {"version": version, "items": items}
+    if payload is not None:
+        body_payload = payload  # type: ignore[assignment]
+    data = {
+        "name": "MARGINALIA_GHOSTWRITE",
+        "payload": body_payload,
+        "context": ctx,
+    }
+    directory = tmp_path
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "input.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _parse_stdout(result: subprocess.CompletedProcess[str]) -> dict[str, object]:
+    assert result.stdout.strip()
+    parsed = json.loads(result.stdout)
+    assert isinstance(parsed, dict)
+    return parsed
+
+
+def test_replaces_section_for_each_day(tmp_path: Path) -> None:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    day_one = notes_dir / "2026-06-01.md"
+    day_two = notes_dir / "2026-06-02.md"
+    day_one.write_text(
+        "preamble\n## Notes\nhuman day one\n## Ghostwritten\nold one\n## After\nfooter one\n",
+        encoding="utf-8",
+    )
+    day_two.write_bytes(
+        b"preamble\r\n## Notes\r\nhuman day two\r\n## Ghostwritten\r\nold two\r\n## After\r\nfooter two\r\n",
+    )
+    before_one = day_one.read_bytes()
+    before_two = day_two.read_bytes()
+    ghost_start_one = before_one.index(b"## Ghostwritten\n")
+    ghost_start_two = before_two.index(b"## Ghostwritten\r\n")
+
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=[
+            {"date": "2026-06-01", "body": "Voice for day one."},
+            {"date": "2026-06-02", "body": "Voice for day two."},
+        ],
+    )
+    result = _run_apply(input_path)
+
+    assert result.returncode == 0
+    out = _parse_stdout(result)
+    assert out.get("artifacts") == []
+    after_one = day_one.read_bytes()
+    after_two = day_two.read_bytes()
+    assert before_one[:ghost_start_one] == after_one[:ghost_start_one]
+    assert before_two[:ghost_start_two] == after_two[:ghost_start_two]
+    assert b"Voice for day one." in after_one
+    assert b"Voice for day two." in after_two
+    assert b"old one" not in after_one
+    assert b"old two" not in after_two
+
+
+def test_skips_day_without_note(tmp_path: Path) -> None:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    present = notes_dir / "2026-06-01.md"
+    present.write_text("## Notes\nok\n", encoding="utf-8")
+
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=[
+            {"date": "2026-06-01", "body": "Written."},
+            {"date": "2026-06-02", "body": "Missing note."},
+        ],
+    )
+    result = _run_apply(input_path)
+
+    assert result.returncode == 0
+    out = _parse_stdout(result)
+    text = str(out.get("text"))
+    assert "2026-06-02" in text
+    assert "skipped" in text
+    assert "note not found" in text
+    assert b"Written." in present.read_bytes()
+    assert not (notes_dir / "2026-06-02.md").exists()
+
+
+def test_invalid_payload_writes_nothing(tmp_path: Path) -> None:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    note = notes_dir / "2026-06-01.md"
+    note.write_text("## Notes\nkeep\n", encoding="utf-8")
+
+    cases: list[object] = [
+        ["not", "a", "dict"],
+        {"version": 2, "items": [{"date": "2026-06-01", "body": "x"}]},
+        {"version": 1, "items": [{"date": "2026-13-01", "body": "x"}]},
+        {
+            "version": 1,
+            "items": [
+                {"date": "2026-06-01", "body": "a"},
+                {"date": "2026-06-01", "body": "b"},
+            ],
+        },
+    ]
+
+    for index, bad_payload in enumerate(cases):
+        before = note.read_bytes()
+        input_path = _declaration_path(
+            tmp_path / f"case{index}",
+            notes_dir=notes_dir,
+            items=[],
+            payload=bad_payload,
+        )
+        result = _run_apply(input_path)
+        assert result.returncode == 0, result.stdout
+        assert note.read_bytes() == before
+        out = _parse_stdout(result)
+        assert out.get("text")
+
+
+def test_guard_violation_skips_only_that_day(tmp_path: Path) -> None:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    good = notes_dir / "2026-06-01.md"
+    bad = notes_dir / "2026-06-02.md"
+    good.write_text("## Notes\n", encoding="utf-8")
+    bad.write_text("## Notes\n", encoding="utf-8")
+    before_bad = bad.read_bytes()
+
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=[
+            {"date": "2026-06-01", "body": "Clean prose."},
+            {"date": "2026-06-02", "body": "## Evil\nnope"},
+        ],
+    )
+    result = _run_apply(input_path)
+
+    assert result.returncode == 0
+    out = _parse_stdout(result)
+    text = str(out.get("text"))
+    assert "2026-06-02" in text
+    assert "skipped" in text
+    assert bad.read_bytes() == before_bad
+    assert "Clean prose." in good.read_text(encoding="utf-8")
+
+
+def test_host_errors_exit_two(tmp_path: Path) -> None:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    note = notes_dir / "2026-06-01.md"
+    note.write_text("## Notes\n", encoding="utf-8")
+    before = note.read_bytes()
+
+    missing_heading = _declaration_path(
+        tmp_path / "a",
+        notes_dir=notes_dir,
+        items=[{"date": "2026-06-01", "body": "x"}],
+    )
+    raw = json.loads(missing_heading.read_text(encoding="utf-8"))
+    del raw["context"]["ghostwrite_heading"]
+    missing_heading.write_text(json.dumps(raw), encoding="utf-8")
+    result = _run_apply(missing_heading)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert note.read_bytes() == before
+
+    relative_dir = _declaration_path(
+        tmp_path / "b",
+        notes_dir=notes_dir,
+        items=[{"date": "2026-06-01", "body": "x"}],
+        context={"notes_dir": "notes", "ghostwrite_heading": "Ghostwritten"},
+    )
+    result = _run_apply(relative_dir)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert note.read_bytes() == before
