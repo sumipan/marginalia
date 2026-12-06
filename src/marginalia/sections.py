@@ -30,14 +30,20 @@ def _validate_heading(heading: str) -> None:
         raise ValueError("heading must be a non-empty string")
 
 
+def _has_line_break(line: str) -> bool:
+    return line.splitlines() != [line]
+
+
 def _normalize_newline(text: str) -> str:
-    if "\r\n" in text:
-        return "\r\n"
+    """Return the document's first line break (CRLF, LF, or CR), defaulting to LF."""
+    for line in text.splitlines(keepends=True):
+        if _has_line_break(line):
+            stripped = line.splitlines()[0]
+            ending = line[len(stripped):]
+            if ending in ("\r\n", "\n", "\r"):
+                return ending
+            return "\n"
     return "\n"
-
-
-def _ends_with_newline(text: str) -> bool:
-    return text.endswith(("\n", "\r\n"))
 
 
 def _heading_name(raw: str) -> str:
@@ -113,56 +119,56 @@ def find_section(text: str, heading: str, *, level: int = 2) -> tuple[int, int] 
     return start, end
 
 
-def _normalize_content_newlines(content: str, newline: str) -> str:
+def _normalize_content_newlines(content: str, newline: str) -> list[str]:
     if not content:
-        return ""
+        return []
     normalized = content.replace("\r\n", "\n").replace("\r", "\n")
-    return newline.join(normalized.split("\n"))
+    return normalized.split("\n")
 
 
-def _join_lines(lines: list[str], newline: str, *, trailing_newline: bool) -> str:
-    body = newline.join(lines)
-    if trailing_newline and (lines or body == ""):
-        return body + newline
-    return body
+def _splice(text: str, start: int, end: int, new_lines: list[str], newline: str) -> str:
+    """Replace lines ``[start, end)`` with ``new_lines``, keeping every other byte of ``text``."""
+    parts = text.splitlines(keepends=True)
+    trailing = bool(parts) and _has_line_break(parts[-1])
+    head = parts[:start]
+    tail = parts[end:]
+    inserted = [f"{line}{newline}" for line in new_lines]
+    if not tail:
+        if head and not _has_line_break(head[-1]):
+            head[-1] += newline
+        if not trailing:
+            if inserted:
+                inserted[-1] = inserted[-1][: -len(newline)]
+            elif head:
+                head[-1] = head[-1].splitlines()[0]
+    return "".join([*head, *inserted, *tail])
 
 
 def append_to_section(text: str, heading: str, content: str, *, level: int = 2) -> str:
     _validate_level(level)
     _validate_heading(heading)
     newline = _normalize_newline(text)
-    trailing = _ends_with_newline(text)
-    lines = text.splitlines()
-    normalized = _normalize_content_newlines(content, newline)
-    content_lines = normalized.split(newline) if normalized else []
+    content_lines = _normalize_content_newlines(content, newline)
 
     span = find_section(text, heading, level=level)
     if span is None:
+        end_of_text = len(text.splitlines())
         heading_line = f"{'#' * level} {heading.strip()}"
-        new_block = _join_lines([heading_line, *content_lines], newline, trailing_newline=trailing)
-        if not text:
-            return new_block
-        separator = "" if text.endswith(newline) else newline
-        return text + separator + new_block
+        return _splice(text, end_of_text, end_of_text, [heading_line, *content_lines], newline)
 
     _start, end = span
-    updated = [*lines[:end], *content_lines, *lines[end:]]
-    return _join_lines(updated, newline, trailing_newline=trailing)
+    return _splice(text, end, end, content_lines, newline)
 
 
 def replace_section(text: str, heading: str, content: str, *, level: int = 2) -> str:
     _validate_level(level)
     _validate_heading(heading)
     newline = _normalize_newline(text)
-    trailing = _ends_with_newline(text)
-    lines = text.splitlines()
-    normalized = _normalize_content_newlines(content, newline)
-    content_lines = normalized.split(newline) if normalized else []
+    content_lines = _normalize_content_newlines(content, newline)
 
     span = find_section(text, heading, level=level)
     if span is None:
         return append_to_section(text, heading, content, level=level)
 
     start, end = span
-    updated = [*lines[:start], *content_lines, *lines[end:]]
-    return _join_lines(updated, newline, trailing_newline=trailing)
+    return _splice(text, start, end, content_lines, newline)

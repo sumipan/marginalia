@@ -95,3 +95,14 @@ def test_guard_treats_missing_side_as_empty_text(tmp_path: Path) -> None:
     deleted = _run_guard(repo, "--base", "HEAD", "--section", "Notes", "gone.md")
     assert deleted.returncode == 1
     assert any(item["kind"] == "removed" for item in json.loads(deleted.stdout))
+
+def test_guard_rejects_backslash_parent_path(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    subprocess.run(["git", "commit", "--allow-empty", "-m", "base"], cwd=repo, check=True, capture_output=True)
+
+    result = _run_guard(repo, "--base", "HEAD", "--section", "Notes", "..\\outside.md")
+
+    assert result.returncode == 2
+    assert result.stdout == ""

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from marginalia.guard import check_edit
+
+_GIT_ENV = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
 
 
 def _repo_root() -> Path:
@@ -39,12 +42,12 @@ def _validate_paths(paths: list[str]) -> list[str]:
         raise _CliError("at least one path is required")
     validated: list[str] = []
     for raw in paths:
-        if PurePosixPath(raw).is_absolute():
+        candidate = PurePosixPath(raw.replace("\\", "/"))
+        if candidate.is_absolute() or PureWindowsPath(raw).is_absolute() or PureWindowsPath(raw).drive:
             raise _CliError(f"path must be repository-relative: {raw}")
-        parts = PurePosixPath(raw).parts
-        if ".." in parts:
+        if ".." in candidate.parts:
             raise _CliError(f"path must not contain '..': {raw}")
-        validated.append(raw.replace("\\", "/"))
+        validated.append(candidate.as_posix())
     return validated
 
 
@@ -53,6 +56,7 @@ def _git_show(revision: str, path: str) -> str:
         ["git", "show", f"{revision}:{path}"],
         check=False,
         capture_output=True,
+        env=_GIT_ENV,
     )
     if result.returncode == 0:
         try:

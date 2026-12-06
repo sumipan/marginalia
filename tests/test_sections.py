@@ -75,3 +75,21 @@ def test_missing_section_is_appended_with_input_newline_style() -> None:
     assert "## Fresh\r\nline one\r\n" in created
     assert not created.endswith("\n") or created.endswith("\r\n")
     assert created.count("\n") == created.count("\r\n")
+
+def test_edits_preserve_mixed_line_breaks_outside_the_section() -> None:
+    text = "## A\nx\n## B\r\ny\x0cz\r\nlast"
+
+    appended = append_to_section(text, "A", "new")
+    replaced = replace_section(text, "A", "new")
+    created = append_to_section(text, "C", "body")
+
+    assert appended == "## A\nx\nnew\n## B\r\ny\x0cz\r\nlast"
+    assert replaced == "## A\nnew\n## B\r\ny\x0cz\r\nlast"
+    assert created == "## A\nx\n## B\r\ny\x0cz\r\nlast\n## C\nbody"
+
+
+def test_edits_keep_missing_trailing_newline() -> None:
+    assert append_to_section("## A\nx", "A", "y") == "## A\nx\ny"
+    assert replace_section("## A\nx", "A", "") == "## A"
+    assert replace_section("## A\nx\n", "A", "") == "## A\n"
+    assert append_to_section("", "A", "y") == "## A\ny"
