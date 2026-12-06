@@ -1,0 +1,9 @@
+state_dir: .state
+notes_dir: notes
+agents_dir: agents
+skills_dir: ../../skills
+schedule: schedule.yaml
+llm_models: llm-models.yaml
+review_heading: Review
+webchat_persona: critic
+webchat_port: 8765
