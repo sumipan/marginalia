@@ -69,4 +69,4 @@ def test_new_section_after_trailing_blank_line_is_allowed() -> None:
     after = append_to_section(before, "Notes", "x")
 
     assert check_edit(before, after, ["One", "Notes"]) == []
-    assert check_edit(before, "## One\na\n", ["One"]) == [Violation(kind="removed", line=3, text="")]
+    assert check_edit(before, "## One\na\n", ["Notes"]) == [Violation(kind="removed", line=3, text="")]
