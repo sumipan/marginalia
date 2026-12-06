@@ -15,6 +15,7 @@ _REQUIRED_KEYS = (
     "schedule",
     "llm_models",
     "review_heading",
+    "observe_heading",
     "webchat_persona",
     "webchat_port",
 )
@@ -31,6 +32,7 @@ class HostConfig:
     schedule: Path
     llm_models: Path
     review_heading: str
+    observe_heading: str
     webchat_persona: str
     webchat_port: int
 
@@ -45,6 +47,10 @@ class HostConfig:
     @property
     def schedule_state_dir(self) -> Path:
         return self.state_dir / "schedule"
+
+    @property
+    def observe_state_dir(self) -> Path:
+        return self.state_dir / "observe"
 
 
 def _resolve_path(base: Path, raw: object, key: str) -> Path:
@@ -102,6 +108,10 @@ def load_host_config(path: Path) -> HostConfig:
     if not isinstance(review_heading, str) or not review_heading.strip():
         reasons.append("review_heading: expected non-empty string")
 
+    observe_heading = raw_loaded["observe_heading"]
+    if not isinstance(observe_heading, str) or not observe_heading.strip():
+        reasons.append("observe_heading: expected non-empty string")
+
     webchat_persona = raw_loaded["webchat_persona"]
     if not isinstance(webchat_persona, str) or not webchat_persona.strip():
         reasons.append("webchat_persona: expected non-empty string")
@@ -128,6 +138,7 @@ def load_host_config(path: Path) -> HostConfig:
         schedule=schedule,
         llm_models=llm_models,
         review_heading=review_heading.strip(),
+        observe_heading=observe_heading.strip(),
         webchat_persona=webchat_persona.strip(),
         webchat_port=int(webchat_port),
     )
