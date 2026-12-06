@@ -15,9 +15,11 @@ def test_marginalia_error_is_public_and_catchable() -> None:
     else:
         raise AssertionError("MarginaliaError must be catchable as MarginaliaError")
 
+    assert issubclass(MarginaliaError, Exception)
+
     try:
         raise MarginaliaError("again")
-    except Exception as caught_base:
-        assert isinstance(caught_base, MarginaliaError)
+    except MarginaliaError as caught_base:
+        assert caught_base.args == ("again",)
     else:
         raise AssertionError("MarginaliaError must be catchable as Exception")

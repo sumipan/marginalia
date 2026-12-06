@@ -53,6 +53,7 @@ def tracked_text_violations() -> list[str]:
             ["git", "rev-parse", "--is-inside-work-tree"],
             cwd=_REPO_ROOT,
             capture_output=True,
+            check=False,
         ).returncode
         != 0
     ):
