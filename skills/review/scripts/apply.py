@@ -51,6 +51,8 @@ def _require_context(data: dict[str, object]) -> tuple[str, str, str]:
         _host_fail("context values must be strings")
     if not Path(note_path).is_absolute():
         _host_fail("note_path must be an absolute path")
+    if not review_heading.strip() or not persona_name.strip():
+        _host_fail("review_heading and persona_name must be non-empty")
     return note_path, review_heading.strip(), persona_name.strip()
 
 

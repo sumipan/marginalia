@@ -117,12 +117,17 @@ def test_lines_outside_review_section_are_byte_identical(tmp_path: Path) -> None
         "## Notes\r\n"
         "body\r\n"
         "## Reviews\r\n"
+        "### editor\r\n"
+        "editor body\r\n"
+        "### critic\r\n"
         "old review body\r\n"
+        "## After\r\n"
         "post tail\r\n"
     )
     note.write_bytes(original.encode("utf-8"))
     before = note.read_bytes()
     review_start = before.index(b"## Reviews\r\n")
+    after_section = before[before.index(b"## After\r\n") :]
 
     input_path = _declaration_path(tmp_path, note_path=note, body="New margin text.", context={"persona_name": "critic"})
     result = _run_apply(input_path)
@@ -131,6 +136,10 @@ def test_lines_outside_review_section_are_byte_identical(tmp_path: Path) -> None
     after = note.read_bytes()
     assert before[:review_start] == after[:review_start]
     assert b"### critic\r\nleave alone\r\n" in after[:review_start]
+    assert after.endswith(after_section)
+    assert b"New margin text." in after
+    assert b"old review body" not in after
+    assert b"### editor\r\neditor body\r\n" in after
 
 
 def test_rejects_without_writing(tmp_path: Path) -> None:
@@ -185,6 +194,12 @@ def test_host_errors_exit_two(tmp_path: Path) -> None:
 
     result = _run_apply(input_path)
 
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert note.read_bytes() == before
+
+    blank_persona = _declaration_path(tmp_path / "p", note_path=note, body="ignored", context={"persona_name": "  "})
+    result = _run_apply(blank_persona)
     assert result.returncode == 2
     assert result.stdout == ""
     assert note.read_bytes() == before
