@@ -3,12 +3,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "okr-core"
-version = "0.2.0"
-description = "OKR scoring and tracking core library"
+name = "marginalia"
+version = "0.1.0"
+description = "Open-source annotations in the margins of notes written by people"
 authors = [{name = "sumipan"}]
 license = {text = "MIT"}
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = []
 
 [project.optional-dependencies]
@@ -16,20 +16,19 @@ dev = [
   "pytest>=7.0.0",
   "ruff>=0.4.0",
   "mypy>=1.10.0",
-  "pytest-cov>=5.0.0",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/okr_core"]
+packages = ["src/marginalia"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py314"
 line-length = 120
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.14"
 strict = false

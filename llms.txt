@@ -1,0 +1,11 @@
+# marginalia
+
+> Open-source library for persona-written annotations in the margins of notes written by people.
+
+## Docs
+
+- [README](README.md)
+
+## Public API
+
+- `marginalia` — MarginaliaError, __version__
