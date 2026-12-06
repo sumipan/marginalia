@@ -22,3 +22,15 @@ jobs:
     action_args:
       persona: reader
       settle_minutes: 5
+
+  - id: callout
+    mode: scheduled
+    every_day_at: "21:00"
+    action: callout
+    notify: silent
+    action_args:
+      persona: companion
+      conversation_id: "webchat:callout"
+      note: example.md
+      heading: Callout
+      expires_in_minutes: 180

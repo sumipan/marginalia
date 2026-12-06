@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
+from marginalia.host.callout_action import callout_action
 from marginalia.host.checks import run_checks
 from marginalia.host.config import HostConfig, load_host_config
 from marginalia.host.nightly import review_action
@@ -94,6 +96,14 @@ def _run_scheduler(config: HostConfig) -> None:
     scheduler.register_action(
         "observe",
         lambda job: observe_action(job, handler=handler, config=config),
+    )
+
+    def _now() -> datetime:
+        return datetime.now().astimezone()
+
+    scheduler.register_action(
+        "callout",
+        lambda job: callout_action(job, handler=handler, config=config, now=_now),
     )
     scheduler.loop()
 

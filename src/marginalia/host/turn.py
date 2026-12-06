@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 from mltgnt.agent.persona_turn import EnqueueFn, PersonaTurnConfig, PersonaTurnHandler
 from mltgnt.bridges.ghdag_bridge import enqueue_and_wait
-from mltgnt.interfaces.turn import TurnInput, TurnResult
+from mltgnt.interfaces.turn import TurnHandler, TurnInput, TurnResult
 from mltgnt.persona import load_persona
 from mltgnt.skill import discover, load
 from mltgnt.skill.declarations import (
@@ -18,6 +20,7 @@ from mltgnt.skill.declarations import (
     split_declarations,
 )
 
+from marginalia.callout import complete, resolve
 from marginalia.host.config import HostConfig
 
 CONTEXT_KEYS = frozenset(
@@ -28,30 +31,36 @@ CONTEXT_KEYS = frozenset(
         "observe_heading",
         "observe_state_dir",
         "persona_name",
+        "callout_heading",
     },
 )
 
 _NOTE_LINE_RE = re.compile(r"^note:\s*(.+)\s*$", re.IGNORECASE)
 
 
+def note_under(notes_dir: Path, rel: str) -> Path | None:
+    """Return resolved note path when rel is safe and the file exists under notes_dir."""
+    rel = rel.strip()
+    if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+        return None
+    notes_root = notes_dir.resolve()
+    candidate = (notes_root / rel).resolve()
+    try:
+        candidate.relative_to(notes_root)
+    except ValueError:
+        return None
+    if candidate.is_file():
+        return candidate
+    return None
+
+
 def target_note(turn: TurnInput, notes_dir: Path) -> Path | None:
     """Return the note path from the first ``note: <relative>`` line, if valid."""
-    notes_root = notes_dir.resolve()
     for line in (turn.text or "").splitlines():
         match = _NOTE_LINE_RE.match(line.strip())
         if not match:
             continue
-        rel = match.group(1).strip()
-        if not rel or rel.startswith("/") or ".." in Path(rel).parts:
-            return None
-        candidate = (notes_root / rel).resolve()
-        try:
-            candidate.relative_to(notes_root)
-        except ValueError:
-            return None
-        if candidate.is_file():
-            return candidate
-        return None
+        return note_under(notes_dir, match.group(1))
     return None
 
 
@@ -68,8 +77,14 @@ def _append_parts(parts: list[str], block: str) -> None:
         parts.append(block)
 
 
+def _declaration_display_name(decl: DeclaredLine) -> str:
+    if decl.declaration.name == "MARGINALIA_CALLOUT":
+        return "callout"
+    return decl.declaration.name
+
+
 def _declaration_line(decl: DeclaredLine, result: DeclarationResult) -> str:
-    name = decl.declaration.name
+    name = _declaration_display_name(decl)
     if decl.mark == "unreadable":
         return f"{name}: unreadable"
     if decl.mark == "not_allowed":
@@ -83,16 +98,87 @@ def _declaration_line(decl: DeclaredLine, result: DeclarationResult) -> str:
     return f"{name}: failed"
 
 
+def _callout_declared_line(config: HostConfig, *, payload: dict[str, object]) -> DeclaredLine | None:
+    registry = discover([config.skills_dir])
+    meta = registry.get("callout")
+    if meta is None:
+        return None
+    for decl in meta.declarations:
+        if decl.name == "MARGINALIA_CALLOUT":
+            return DeclaredLine(
+                skill="callout",
+                skill_dir=meta.path.parent,
+                declaration=decl,
+                payload=payload,
+                raw="",
+                mark="ok",
+            )
+    return None
+
+
+class _CalloutAwareHandler:
+    def __init__(
+        self,
+        inner: PersonaTurnHandler,
+        *,
+        config: HostConfig,
+        jobs_dir: Path,
+        done_dir: Path,
+        now: Callable[[], datetime],
+    ) -> None:
+        self._inner = inner
+        self._config = config
+        self._jobs_dir = jobs_dir
+        self._done_dir = done_dir
+        self._now = now
+        self._callout_state = config.state_dir / "callout"
+
+    def handle(self, turn: TurnInput) -> TurnResult:
+        at = self._now()
+        target = resolve(self._callout_state, turn.conversation_id, at)
+        if target is None:
+            return self._inner.handle(turn)
+
+        payload = {
+            "version": 1,
+            "text": turn.text or "",
+            "at": at.strftime("%Y-%m-%d %H:%M"),
+        }
+        line = _callout_declared_line(self._config, payload=payload)
+        if line is None:
+            return TurnResult(kind="reply", text="callout: failed")
+
+        context = {
+            "note_path": str(target.note_path),
+            "callout_heading": target.heading,
+        }
+        result = run_declaration(
+            line,
+            context=context,
+            jobs_dir=self._jobs_dir,
+            exec_done_dir=self._done_dir,
+            timeout=120,
+            idempotency_key=f"callout-{uuid4().hex}",
+        )
+        if result.status == "done":
+            complete(self._callout_state, turn.conversation_id)
+            return TurnResult(kind="reply", text=result.text)
+        return TurnResult(kind="reply", text="callout: failed")
+
+
 def build_turn_handler(
     config: HostConfig,
     *,
     enqueue: EnqueueFn | None = None,
-) -> PersonaTurnHandler:
-    """Build a PersonaTurnHandler wired to marginalia host paths and declarations."""
+    now: Callable[[], datetime] | None = None,
+) -> TurnHandler:
+    """Build a TurnHandler wired to marginalia host paths and declarations."""
     jobs_dir = config.jobs_dir
     jobs_dir.mkdir(parents=True, exist_ok=True)
     done_dir = jobs_dir / "done"
     done_dir.mkdir(parents=True, exist_ok=True)
+
+    clock = now or (lambda: datetime.now().astimezone())
 
     turn_config = PersonaTurnConfig(
         persona_dir=config.agents_dir,
@@ -130,7 +216,8 @@ def build_turn_handler(
     def postprocess(turn: TurnInput, reply: str) -> TurnResult | str:
         persona_name = resolve_persona(turn)
         skills = _skills_for_persona(config, persona_name)
-        body, declared = split_declarations(reply or "", skills)
+        allowed_skills = frozenset(name for name in skills if name != "callout")
+        body, declared = split_declarations(reply or "", skills, allowed=allowed_skills)
         body = body.rstrip()
         note = target_note(turn, config.notes_dir)
         append_lines: list[str] = []
@@ -169,10 +256,17 @@ def build_turn_handler(
             return TurnResult(kind="reply", text=combined)
         return TurnResult(kind="reply", text=body)
 
-    return PersonaTurnHandler(
+    inner = PersonaTurnHandler(
         turn_config,
         resolve_persona=resolve_persona,
         extend_prompt=extend_prompt,
         postprocess=postprocess,
         enqueue=enqueue or enqueue_and_wait,
+    )
+    return _CalloutAwareHandler(
+        inner,
+        config=config,
+        jobs_dir=jobs_dir,
+        done_dir=done_dir,
+        now=clock,
     )
