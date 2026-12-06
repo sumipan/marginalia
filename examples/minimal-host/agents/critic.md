@@ -4,7 +4,7 @@ persona:
 ops:
   engine: claude
   model: claude-sonnet-5-5
-  skills: [review]
+  skills: [review, append]
 ---
 
 ## Background

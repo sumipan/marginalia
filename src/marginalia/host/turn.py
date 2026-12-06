@@ -21,7 +21,14 @@ from mltgnt.skill.declarations import (
 from marginalia.host.config import HostConfig
 
 CONTEXT_KEYS = frozenset(
-    {"note_path", "review_heading", "observe_heading", "observe_state_dir", "persona_name"},
+    {
+        "note_path",
+        "review_heading",
+        "append_heading",
+        "observe_heading",
+        "observe_state_dir",
+        "persona_name",
+    },
 )
 
 _NOTE_LINE_RE = re.compile(r"^note:\s*(.+)\s*$", re.IGNORECASE)
@@ -137,6 +144,7 @@ def build_turn_handler(
             context = {
                 "note_path": str(note),
                 "review_heading": config.review_heading,
+                "append_heading": config.append_heading,
                 "observe_heading": config.observe_heading,
                 "observe_state_dir": str(config.observe_state_dir / persona_name),
                 "persona_name": persona_name,
