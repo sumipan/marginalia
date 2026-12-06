@@ -13,3 +13,12 @@ jobs:
     action: review
     action_args:
       persona: editor
+
+  - id: observe-reader
+    mode: interval
+    interval_minutes: 5
+    action: observe
+    notify: silent
+    action_args:
+      persona: reader
+      settle_minutes: 5

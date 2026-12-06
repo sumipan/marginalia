@@ -11,6 +11,7 @@ from marginalia.host.checks import run_checks
 from marginalia.host.config import HostConfig, load_host_config
 from marginalia.host.nightly import review_action
 from marginalia.host.turn import build_turn_handler
+from marginalia.host.watch import observe_action
 
 _HELP_EPILOG = """\
 Components (start each in its own process):
@@ -89,6 +90,10 @@ def _run_scheduler(config: HostConfig) -> None:
     scheduler.register_action(
         "review",
         lambda job: review_action(job, handler=handler, config=config),
+    )
+    scheduler.register_action(
+        "observe",
+        lambda job: observe_action(job, handler=handler, config=config),
     )
     scheduler.loop()
 
