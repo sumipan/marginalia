@@ -19,7 +19,7 @@ def test_marginalia_error_is_public_and_catchable() -> None:
 
     try:
         raise MarginaliaError("again")
-    except MarginaliaError as caught_base:
+    except Exception as caught_base:  # noqa: BLE001 - the base-class catch is the contract under test.
         assert caught_base.args == ("again",)
     else:
         raise AssertionError("MarginaliaError must be catchable as Exception")
