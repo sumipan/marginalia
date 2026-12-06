@@ -6,7 +6,7 @@ side_effects:
 declarations:
   - name: MARGINALIA_GHOSTWRITE
     payload: json
-    run: ["python3", "scripts/apply.py"]
+    run: ["python3", "-m", "marginalia", "skill", "ghostwrite"]
     needs: [notes_dir, ghostwrite_heading]
 ---
 

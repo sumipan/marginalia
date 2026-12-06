@@ -6,7 +6,7 @@ side_effects:
 declarations:
   - name: MARGINALIA_REVIEW
     payload: json
-    run: ["python3", "scripts/apply.py"]
+    run: ["python3", "-m", "marginalia", "skill", "review"]
     needs: [note_path, review_heading, persona_name]
 ---
 

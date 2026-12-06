@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from marginalia.sections import _iter_headings, _section_end_line
+from marginalia.sections import _matching_heading_indices, _parse_spec, _section_end_line
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,22 +21,19 @@ class Change:
     added: str
 
 
-def _writable_names(writable: Sequence[str]) -> set[str]:
-    return {name.strip() for name in writable}
+def _writable_specs(writable: Sequence[str], default_level: int) -> list[tuple[str, int]]:
+    return [_parse_spec(item, default_level) for item in writable]
 
 
 def human_content(text: str, writable: Sequence[str], *, level: int = 2) -> str:
     """Return note text with writable sections (heading and body) removed."""
-    names = _writable_names(writable)
+    specs = _writable_specs(writable, level)
     lines = text.splitlines()
     skip: set[int] = set()
-    for heading_line, line_level, name in _iter_headings(text):
-        if line_level != level or name not in names:
-            continue
-        body_end = _section_end_line(text, heading_line, level)
-        # Drop the heading line too: the skill may create the section, and that
-        # must not count as a human change.
-        skip.update(range(heading_line, body_end))
+    for name, spec_level in specs:
+        for heading_line in _matching_heading_indices(text, name, spec_level):
+            body_end = _section_end_line(text, heading_line, spec_level)
+            skip.update(range(heading_line, body_end))
     kept = [line for index, line in enumerate(lines) if index not in skip]
     while kept and not kept[-1].strip():
         kept.pop()

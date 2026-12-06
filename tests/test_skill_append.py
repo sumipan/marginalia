@@ -10,12 +10,11 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APPLY_SCRIPT = REPO_ROOT / "skills" / "append" / "scripts" / "apply.py"
 
 
 def _run_apply(input_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(APPLY_SCRIPT), str(input_path)],
+        [sys.executable, "-m", "marginalia", "skill", "append", str(input_path)],
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
@@ -215,6 +214,25 @@ def test_missing_context_exits_2(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "append_heading" in result.stderr
+
+
+def test_append_creates_log_under_parent(tmp_path: Path) -> None:
+    """Append creates a nested log inside the parent section (Issue #8898 AC 13)."""
+    note = tmp_path / "note.md"
+    note.write_text("## Day\nhuman\n## Other\ntail\n", encoding="utf-8")
+    before = note.read_bytes()
+    day_end = before.index(b"human\n") + len(b"human\n")
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        entries=[{"time": "09:00", "text": "Logged."}],
+        context={"append_heading": "### Log", "append_parent": "## Day"},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 0
+    after = note.read_bytes()
+    assert after[:day_end] == before[:day_end]
+    assert b"### Log\n- 09:00 Logged." in after[day_end:]
 
 
 def test_duplicate_heading_is_skipped(tmp_path: Path) -> None:

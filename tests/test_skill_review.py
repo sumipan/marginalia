@@ -8,12 +8,11 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APPLY_SCRIPT = REPO_ROOT / "skills" / "review" / "scripts" / "apply.py"
 
 
 def _run_apply(input_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(APPLY_SCRIPT), str(input_path)],
+        [sys.executable, "-m", "marginalia", "skill", "review", str(input_path)],
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
@@ -186,6 +185,51 @@ def test_rejects_without_writing(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stderr
         assert target.read_bytes() == before_target
         assert _parse_stdout(result)["text"]
+
+
+def test_nested_review_under_parent_preserves_siblings(tmp_path: Path) -> None:
+    """Level-3 review under a day section leaves sibling bytes unchanged (Issue #8898 AC 1)."""
+    note = tmp_path / "note.md"
+    original = "## Day\nline one\nline two\n## Other\nfooter\n"
+    note.write_text(original, encoding="utf-8")
+    before = note.read_bytes()
+    day_end = before.index(b"line two\n") + len(b"line two\n")
+
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        body="Nested review.",
+        context={
+            "review_heading": "### Review",
+            "review_parent": "## Day",
+            "persona_name": "critic",
+        },
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 0
+
+    after = note.read_bytes()
+    assert after[:day_end] == before[:day_end]
+    assert after[day_end:].startswith(b"### Review\n#### critic\nNested review.")
+    assert after.endswith(b"## Other\nfooter\n")
+    assert b"line one\nline two\n" in after[:day_end]
+
+
+def test_level_six_review_heading_is_host_error(tmp_path: Path) -> None:
+    """Review at heading level 6 is rejected without mutating the note (Issue #8898 AC 10)."""
+    note = tmp_path / "note.md"
+    note.write_text("## Day\nbody\n", encoding="utf-8")
+    before = note.read_bytes()
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        body="too deep",
+        context={"review_heading": "###### Review", "persona_name": "critic"},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert note.read_bytes() == before
 
 
 def test_host_errors_exit_two(tmp_path: Path) -> None:

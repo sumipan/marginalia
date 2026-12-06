@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import subprocess
@@ -12,6 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from marginalia.guard import check_edit
 
 _GIT_ENV = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+_SKILL_NAMES = ("review", "ghostwrite", "observe", "append", "callout")
 
 
 def _repo_root() -> Path:
@@ -83,19 +85,7 @@ class _CliError(Exception):
     pass
 
 
-def _guard_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="marginalia")
-    subparsers = parser.add_subparsers(dest="command", required=True)
-    guard = subparsers.add_parser("guard")
-    guard.add_argument("--base", required=True)
-    guard.add_argument("--section", action="append", required=True, dest="sections")
-    guard.add_argument("--level", type=int, default=2)
-    guard.add_argument("paths", nargs="+")
-
-    args = parser.parse_args(argv)
-    if args.command != "guard":
-        parser.error("only the guard subcommand is available")
-
+def _guard_main(args: argparse.Namespace) -> int:
     if args.level < 1 or args.level > 6:
         print("level must be between 1 and 6", file=sys.stderr)
         return 2
@@ -136,8 +126,38 @@ def _guard_main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _skill_main(args: argparse.Namespace) -> int:
+    module = importlib.import_module(f"marginalia.skills.{args.name}")
+    main = getattr(module, "main")
+    main(args.input_path)
+    return 0
+
+
+def _main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="marginalia")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    guard = subparsers.add_parser("guard")
+    guard.add_argument("--base", required=True)
+    guard.add_argument("--section", action="append", required=True, dest="sections")
+    guard.add_argument("--level", type=int, default=2)
+    guard.add_argument("paths", nargs="+")
+
+    skill = subparsers.add_parser("skill")
+    skill.add_argument("name", choices=_SKILL_NAMES)
+    skill.add_argument("input_path")
+
+    args = parser.parse_args(argv)
+    if args.command == "guard":
+        return _guard_main(args)
+    if args.command == "skill":
+        return _skill_main(args)
+    parser.error(f"unknown command: {args.command}")
+    return 2
+
+
 def main() -> None:
-    raise SystemExit(_guard_main())
+    raise SystemExit(_main())
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from marginalia.observe import Change, ack, check
+from marginalia.observe import Change, ack, check, digest
 
 _WRITABLE = ("Review", "Observations")
 _SETTLE = timedelta(minutes=5)
@@ -58,6 +58,13 @@ def test_check_ignores_writable_only_change(tmp_path: Path) -> None:
     note.write_text("Body.\n\n## Observations\nChanged persona text.\n", encoding="utf-8")
     _touch(note, now)
     assert check(note, state_dir, writable=_WRITABLE, settle=_SETTLE, now=now + _SETTLE) is None
+
+
+def test_digest_hashes_level_three_writable_spec_only() -> None:
+    """Level-3 writable specs exclude only that section from digest (Issue #8898 AC 6)."""
+    first = "## Day\nhuman\n### Observations\none\n"
+    second = "## Day\nhuman\n### Observations\ntwo\n"
+    assert digest(first, ["### Observations"]) == digest(second, ["### Observations"])
 
 
 def test_ack_rejects_stale_digest(tmp_path: Path) -> None:

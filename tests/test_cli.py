@@ -96,6 +96,38 @@ def test_guard_treats_missing_side_as_empty_text(tmp_path: Path) -> None:
     assert deleted.returncode == 1
     assert any(item["kind"] == "removed" for item in json.loads(deleted.stdout))
 
+def test_guard_accepts_level_three_section_flag(tmp_path: Path) -> None:
+    """Guard --section accepts hash-prefixed writable specs (Issue #8898 AC 7)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    note = repo / "note.md"
+    note.write_text("## Day\nbody\n### Review\nold\n", encoding="utf-8")
+    subprocess.run(["git", "add", "note.md"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "base"], cwd=repo, check=True, capture_output=True)
+    note.write_text("## Day\nbody\n### Review\nnew\n", encoding="utf-8")
+
+    in_section = _run_guard(repo, "--base", "HEAD", "--section", "### Review", "note.md")
+    assert in_section.returncode == 0
+    assert in_section.stdout == ""
+
+    note.write_text("## Day\nchanged\n### Review\nold\n", encoding="utf-8")
+    outside = _run_guard(repo, "--base", "HEAD", "--section", "### Review", "note.md")
+    assert outside.returncode == 1
+    assert json.loads(outside.stdout)
+
+
+def test_skill_unknown_name_exits_two() -> None:
+    """Unknown skill name is an argparse error (Issue #8898 AC 8)."""
+    result = subprocess.run(
+        [sys.executable, "-m", "marginalia", "skill", "unknown", "input.json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+
+
 def test_guard_rejects_backslash_parent_path(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
