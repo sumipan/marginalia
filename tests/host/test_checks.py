@@ -56,6 +56,7 @@ def test_check_passes_on_example_config(tmp_path: Path) -> None:
     [
         ("unknown_persona_key", "Unknown persona frontmatter"),
         ("unmet_needs", "notes_dir"),
+        ("missing_append_heading", "append_heading"),
         ("unwritable_state", "state_dir is not writable"),
     ],
 )
@@ -103,13 +104,21 @@ def test_check_fails_with_reasons(tmp_path: Path, setup_name: str, needle: str) 
         broken_dir.mkdir()
         agent = _EXAMPLE_ROOT / "agents" / "critic.md"
         broken = broken_dir / "critic.md"
+        agent_text = agent.read_text(encoding="utf-8")
+        assert "skills: [review, append]" in agent_text
         broken.write_text(
-            agent.read_text(encoding="utf-8").replace("skills: [review]", "skills: [bad-needs]"),
+            agent_text.replace("skills: [review, append]", "skills: [bad-needs]"),
             encoding="utf-8",
         )
         raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
         raw["skills_dir"] = str(bad_skills)
         raw["agents_dir"] = str(broken_dir)
+        config_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+
+    elif setup_name == "missing_append_heading":
+        raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        assert isinstance(raw, dict)
+        raw.pop("append_heading", None)
         config_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
 
     elif setup_name == "unwritable_state":

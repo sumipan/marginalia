@@ -73,6 +73,7 @@ def _host_config(tmp_path: Path) -> HostConfig:
         observe_heading="Observations",
         webchat_persona="critic",
         webchat_port=8765,
+        append_heading="Log",
     )
 
 
@@ -164,6 +165,7 @@ def test_declaration_runs_with_host_context(tmp_path: Path, monkeypatch: pytest.
     assert payload["context"] == {
         "note_path": expected_note,
         "review_heading": "Review",
+        "append_heading": "Log",
         "observe_heading": "Observations",
         "observe_state_dir": str((config.state_dir / "observe" / "critic").resolve()),
         "persona_name": "critic",
