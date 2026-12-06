@@ -160,7 +160,10 @@ def main() -> None:
         _emit("note not found")
 
     assert entries is not None
-    existing = _existing_lines(before, append_heading)
+    try:
+        existing = _existing_lines(before, append_heading)
+    except DuplicateSectionError as exc:
+        _emit(f"skipped ({exc})")
     lines, dup_skipped = _dedupe_lines(entries, existing)
     if not lines:
         _emit("nothing to append")

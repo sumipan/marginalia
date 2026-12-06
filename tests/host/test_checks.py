@@ -104,8 +104,10 @@ def test_check_fails_with_reasons(tmp_path: Path, setup_name: str, needle: str) 
         broken_dir.mkdir()
         agent = _EXAMPLE_ROOT / "agents" / "critic.md"
         broken = broken_dir / "critic.md"
+        agent_text = agent.read_text(encoding="utf-8")
+        assert "skills: [review, append]" in agent_text
         broken.write_text(
-            agent.read_text(encoding="utf-8").replace("skills: [review]", "skills: [bad-needs]"),
+            agent_text.replace("skills: [review, append]", "skills: [bad-needs]"),
             encoding="utf-8",
         )
         raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))

@@ -215,3 +215,22 @@ def test_missing_context_exits_2(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "append_heading" in result.stderr
+
+
+def test_duplicate_heading_is_skipped(tmp_path: Path) -> None:
+    """Duplicate Log headings skip without writing (Issue #8840 design step 6)."""
+    note = tmp_path / "note.md"
+    note.write_text("## Log\na\n## Log\nb\n", encoding="utf-8")
+    before = note.read_text(encoding="utf-8")
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        entries=[{"time": "", "text": "new"}],
+    )
+
+    result = _run_apply(input_path)
+
+    assert result.returncode == 0
+    out = _parse_stdout(result)
+    assert str(out.get("text")).startswith("skipped (")
+    assert note.read_text(encoding="utf-8") == before
