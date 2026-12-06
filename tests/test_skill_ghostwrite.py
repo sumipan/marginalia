@@ -95,14 +95,8 @@ def test_replaces_section_for_each_day(tmp_path: Path) -> None:
     assert before_two[:ghost_start_two] == after_two[:ghost_start_two]
     tail_one = before_one[before_one.index(b"## After\n") :]
     tail_two = before_two[before_two.index(b"## After\r\n") :]
-    assert after_one == (
-        before_one[:ghost_start_one] + b"## Ghostwritten\nVoice for day one.\n" + tail_one
-    )
-    assert after_two == (
-        before_two[:ghost_start_two]
-        + b"## Ghostwritten\r\nVoice for day two.\r\n"
-        + tail_two
-    )
+    assert after_one == (before_one[:ghost_start_one] + b"## Ghostwritten\nVoice for day one.\n" + tail_one)
+    assert after_two == (before_two[:ghost_start_two] + b"## Ghostwritten\r\nVoice for day two.\r\n" + tail_two)
 
 
 def test_skips_day_without_note(tmp_path: Path) -> None:
