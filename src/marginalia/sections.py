@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from marginalia.exceptions import DuplicateSectionError
 
 _HEADING_RE = re.compile(r"^( {0,3})(#{1,6}) +(.+)$")
+_HEADING_SPEC_RE = re.compile(r"^(#{1,6}) +(.+)$")
 _FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})\s*(.*)$")
 _CLOSING_HASHES_RE = re.compile(r"\s+#+\s*$")
 
@@ -50,6 +51,24 @@ def _heading_name(raw: str) -> str:
     name = raw.strip()
     name = _CLOSING_HASHES_RE.sub("", name)
     return name.strip()
+
+
+def _parse_spec(spec: str, level: int) -> tuple[str, int]:
+    """Parse a section spec into a heading name and ATX level."""
+    stripped = spec.strip()
+    if not stripped:
+        raise ValueError("heading must be a non-empty string")
+    match = _HEADING_SPEC_RE.match(stripped)
+    if match is not None:
+        parsed_level = len(match.group(1))
+        name = _heading_name(match.group(2))
+    else:
+        parsed_level = level
+        name = _heading_name(stripped)
+    if not name:
+        raise ValueError("heading must be a non-empty string")
+    _validate_level(parsed_level)
+    return name, parsed_level
 
 
 def _parse_heading(line: str, *, inside_fence: bool) -> tuple[int, str] | None:
@@ -107,15 +126,14 @@ def _section_end_line(text: str, heading_line: int, level: int) -> int:
 
 def find_section(text: str, heading: str, *, level: int = 2) -> tuple[int, int] | None:
     """Return 0-based half-open body line indices for a section, or None."""
-    _validate_level(level)
-    _validate_heading(heading)
-    matches = _matching_heading_indices(text, heading, level)
+    name, section_level = _parse_spec(heading, level)
+    matches = _matching_heading_indices(text, name, section_level)
     if len(matches) > 1:
         raise DuplicateSectionError(f"duplicate section heading: {heading!r}")
     if not matches:
         return None
     start = matches[0] + 1
-    end = _section_end_line(text, matches[0], level)
+    end = _section_end_line(text, matches[0], section_level)
     return start, end
 
 
@@ -144,23 +162,68 @@ def _splice(text: str, start: int, end: int, new_lines: list[str], newline: str)
     return "".join([*head, *inserted, *tail])
 
 
-def append_to_section(text: str, heading: str, content: str, *, level: int = 2) -> str:
+def _insert_missing_section(
+    text: str,
+    heading: str,
+    *,
+    level: int,
+    section_level: int,
+    content_lines: list[str],
+    newline: str,
+    parent: str | None,
+) -> str:
+    name, _ = _parse_spec(heading, level)
+    heading_line = f"{'#' * section_level} {name}"
+    new_lines = [heading_line, *content_lines]
+    insert_at = len(text.splitlines())
+    if parent is not None:
+        _parent_name, parent_level = _parse_spec(parent, level)
+        if parent_level >= section_level:
+            raise ValueError("parent must be shallower than heading")
+        parent_span = find_section(text, parent, level=level)
+        if parent_span is not None:
+            insert_at = parent_span[1]
+    return _splice(text, insert_at, insert_at, new_lines, newline)
+
+
+def append_to_section(
+    text: str,
+    heading: str,
+    content: str,
+    *,
+    level: int = 2,
+    parent: str | None = None,
+) -> str:
     _validate_level(level)
     _validate_heading(heading)
+    _name, section_level = _parse_spec(heading, level)
     newline = _normalize_newline(text)
     content_lines = _normalize_content_newlines(content, newline)
 
     span = find_section(text, heading, level=level)
     if span is None:
-        end_of_text = len(text.splitlines())
-        heading_line = f"{'#' * level} {heading.strip()}"
-        return _splice(text, end_of_text, end_of_text, [heading_line, *content_lines], newline)
+        return _insert_missing_section(
+            text,
+            heading,
+            level=level,
+            section_level=section_level,
+            content_lines=content_lines,
+            newline=newline,
+            parent=parent,
+        )
 
     _start, end = span
     return _splice(text, end, end, content_lines, newline)
 
 
-def replace_section(text: str, heading: str, content: str, *, level: int = 2) -> str:
+def replace_section(
+    text: str,
+    heading: str,
+    content: str,
+    *,
+    level: int = 2,
+    parent: str | None = None,
+) -> str:
     _validate_level(level)
     _validate_heading(heading)
     newline = _normalize_newline(text)
@@ -168,7 +231,7 @@ def replace_section(text: str, heading: str, content: str, *, level: int = 2) ->
 
     span = find_section(text, heading, level=level)
     if span is None:
-        return append_to_section(text, heading, content, level=level)
+        return append_to_section(text, heading, content, level=level, parent=parent)
 
     start, end = span
     return _splice(text, start, end, content_lines, newline)

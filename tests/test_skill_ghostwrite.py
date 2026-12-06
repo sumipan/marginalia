@@ -8,12 +8,11 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APPLY_SCRIPT = REPO_ROOT / "skills" / "ghostwrite" / "scripts" / "apply.py"
 
 
 def _run_apply(input_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(APPLY_SCRIPT), str(input_path)],
+        [sys.executable, "-m", "marginalia", "skill", "ghostwrite", str(input_path)],
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
@@ -97,6 +96,32 @@ def test_replaces_section_for_each_day(tmp_path: Path) -> None:
     tail_two = before_two[before_two.index(b"## After\r\n") :]
     assert after_one == (before_one[:ghost_start_one] + b"## Ghostwritten\nVoice for day one.\n" + tail_one)
     assert after_two == (before_two[:ghost_start_two] + b"## Ghostwritten\r\nVoice for day two.\r\n" + tail_two)
+
+
+def test_ghostwrite_creates_section_under_parent(tmp_path: Path) -> None:
+    """Ghostwrite creates a nested section inside the parent body (Issue #8898 AC 11)."""
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    day = notes_dir / "2026-06-01.md"
+    day.write_text("## Day\nhuman\n## After\nfooter\n", encoding="utf-8")
+    before = day.read_bytes()
+    day_end = before.index(b"human\n") + len(b"human\n")
+
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=[{"date": "2026-06-01", "body": "Draft voice."}],
+        context={
+            "ghostwrite_heading": "### Draft",
+            "ghostwrite_parent": "## Day",
+        },
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 0
+    after = day.read_bytes()
+    assert after[:day_end] == before[:day_end]
+    assert after[day_end:].startswith(b"### Draft\nDraft voice.\n")
+    assert after.endswith(b"## After\nfooter\n")
 
 
 def test_skips_day_without_note(tmp_path: Path) -> None:

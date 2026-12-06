@@ -6,7 +6,7 @@ side_effects:
 declarations:
   - name: MARGINALIA_APPEND
     payload: json
-    run: ["python3", "scripts/apply.py"]
+    run: ["python3", "-m", "marginalia", "skill", "append"]
     needs: [note_path, append_heading]
 ---
 

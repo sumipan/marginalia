@@ -38,13 +38,32 @@ def test_writable_heading_change_is_a_violation() -> None:
     assert check_edit(before, deleted, ["Notes"]) != []
 
 
-def test_new_writable_section_is_allowed_only_at_end() -> None:
+def test_new_writable_section_may_appear_outside_trailing_edge() -> None:
     before = "## One\na\n"
-    allowed = "## One\na\n\n## Two\nb\n"
-    rejected = "## Two\nb\n\n## One\na\n"
+    at_end = "## One\na\n\n## Two\nb\n"
+    prepended = "## Two\nb\n\n## One\na\n"
 
-    assert check_edit(before, allowed, ["One", "Two"]) == []
-    assert check_edit(before, rejected, ["One", "Two"]) != []
+    assert check_edit(before, at_end, ["One", "Two"]) == []
+    assert check_edit(before, prepended, ["One", "Two"]) == []
+
+
+def test_mixed_level_writable_specs_allow_edits_in_each_body() -> None:
+    """Writables at different levels accept in-body edits only (Issue #8898 AC 4)."""
+    before = "## Feedback\nalpha\n### Review\nbeta\n## Tail\nkeep\n"
+    allowed = "## Feedback\nalpha!\n### Review\nbeta\n## Tail\nkeep\n"
+    rejected = "## Feedback\nalpha\n### Review\nbeta\n## Tail\nchanged\n"
+
+    assert check_edit(before, allowed, ["## Feedback", "### Review"]) == []
+    changed = check_edit(before, rejected, ["## Feedback", "### Review"])
+    assert changed == [Violation(kind="changed", line=6, text="changed")]
+
+
+def test_new_writable_section_inside_parent_body_is_allowed() -> None:
+    """New writable section inserted mid-document is not a violation (Issue #8898 AC 5)."""
+    before = "## Day\nline\n## Other\ntail\n"
+    after = "## Day\nline\n### Review\nbody\n## Other\ntail\n"
+
+    assert check_edit(before, after, ["### Review"]) == []
 
 
 def test_new_non_writable_section_is_rejected() -> None:
@@ -70,3 +89,19 @@ def test_new_section_after_trailing_blank_line_is_allowed() -> None:
 
     assert check_edit(before, after, ["One", "Notes"]) == []
     assert check_edit(before, "## One\na\n", ["Notes"]) == [Violation(kind="removed", line=3, text="")]
+
+
+def test_new_nested_writable_sections_are_removed_once() -> None:
+    """A new writable section nested in another new one does not shift removal."""
+    before = "## Day\nx\n## Tail\nkeep\nk2\n"
+    after = "## Day\nx\n## Feedback\nf\n### Review\nr\n## Tail\nkeep\nk2\n"
+
+    assert check_edit(before, after, ["## Feedback", "### Review"]) == []
+
+
+def test_repeated_writable_spec_is_accepted() -> None:
+    """The same section named twice (with and without hashes) is not an error."""
+    before = "## Day\nx\n## Tail\nkeep\n"
+    after = "## Day\ny\n## Tail\nkeep\n"
+
+    assert check_edit(before, after, ["Day", "## Day"]) == []

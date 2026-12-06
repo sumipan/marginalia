@@ -93,3 +93,28 @@ def test_edits_keep_missing_trailing_newline() -> None:
     assert replace_section("## A\nx", "A", "") == "## A"
     assert replace_section("## A\nx\n", "A", "") == "## A\n"
     assert append_to_section("", "A", "y") == "## A\ny"
+
+
+def test_hash_prefixed_spec_finds_level_without_matching_shallower_heading() -> None:
+    """Hash-prefixed spec selects the intended ATX level (Issue #8898 AC 2)."""
+    text = "## Review\nshallow\n### Review\ndeep\n"
+    found = find_section(text, "### Review")
+    assert found is not None
+    start, end = found
+    assert text.splitlines()[start:end] == ["deep"]
+
+
+def test_append_under_parent_inserts_before_next_sibling() -> None:
+    """Missing section is created inside parent body when parent exists (Issue #8898 AC 3)."""
+    text = "## Day\none\ntwo\n## Other\nfooter\n"
+    nested = append_to_section(text, "### Review", "x", parent="## Day")
+    lines = nested.splitlines()
+    review_index = lines.index("### Review")
+    other_index = lines.index("## Other")
+    assert review_index < other_index
+    assert lines[review_index + 1] == "x"
+    assert lines[1:3] == ["one", "two"]
+
+    missing_parent = append_to_section(text, "### Review", "y", parent="## Missing")
+    assert missing_parent.startswith(text)
+    assert missing_parent.endswith("### Review\ny\n")

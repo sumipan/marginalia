@@ -6,7 +6,7 @@ side_effects:
 declarations:
   - name: MARGINALIA_OBSERVE
     payload: json
-    run: ["python3", "scripts/apply.py"]
+    run: ["python3", "-m", "marginalia", "skill", "observe"]
     needs: [note_path, review_heading, observe_heading, observe_state_dir, persona_name]
 ---
 

@@ -12,7 +12,6 @@ from pathlib import Path
 from marginalia.observe import ack, check, digest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APPLY_SCRIPT = REPO_ROOT / "skills" / "observe" / "scripts" / "apply.py"
 _WRITABLE = ("Reviews", "Observations")
 _SETTLE = timedelta(minutes=5)
 _TZ = UTC
@@ -20,7 +19,7 @@ _TZ = UTC
 
 def _run_apply(input_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(APPLY_SCRIPT), str(input_path)],
+        [sys.executable, "-m", "marginalia", "skill", "observe", str(input_path)],
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
@@ -69,6 +68,39 @@ def _seed_seen(note: Path, state_dir: Path, *, now: datetime) -> str:
     assert change is not None
     assert ack(note, state_dir, change.digest, writable=_WRITABLE)
     return change.digest
+
+
+def test_observe_appends_under_parent_when_digest_matches(tmp_path: Path) -> None:
+    """Observe writes nested observations when digest still matches (Issue #8898 AC 12)."""
+    state_dir = tmp_path / "observe" / "reader"
+    note = tmp_path / "note.md"
+    now = datetime(2026, 2, 3, 10, 0, tzinfo=_TZ)
+    note.write_text("## Day\nBody.\n", encoding="utf-8")
+    _seed_seen(note, state_dir, now=now - timedelta(hours=1))
+    note.write_text("## Day\nBody.\nMore.\n", encoding="utf-8")
+    _touch(note, now - _SETTLE)
+    writable = ("Reviews", "### Observations")
+    change = check(note, state_dir, writable=writable, settle=_SETTLE, now=now)
+    assert change is not None
+
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        body="Saw the addition.",
+        digest_hex=change.digest,
+        state_dir=state_dir,
+        context={
+            "observe_heading": "### Observations",
+            "observe_parent": "## Day",
+        },
+    )
+    before = note.read_bytes()
+    day_end = before.index(b"More.\n") + len(b"More.\n")
+    result = _run_apply(input_path)
+    assert result.returncode == 0
+    after = note.read_bytes()
+    assert after[:day_end] == before[:day_end]
+    assert b"### Observations\nSaw the addition." in after[day_end:]
 
 
 def test_written_reaction_advances_seen(tmp_path: Path) -> None:

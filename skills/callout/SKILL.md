@@ -6,7 +6,7 @@ side_effects:
 declarations:
   - name: MARGINALIA_CALLOUT
     payload: json
-    run: ["python3", "scripts/apply.py"]
+    run: ["python3", "-m", "marginalia", "skill", "callout"]
     needs: [note_path, callout_heading]
 ---
 

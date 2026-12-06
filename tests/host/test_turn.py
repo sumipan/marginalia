@@ -261,8 +261,6 @@ def _wait_patch(monkeypatch: pytest.MonkeyPatch, config: HostConfig) -> None:
 
 
 def _wait_patch_run_callout_apply(monkeypatch: pytest.MonkeyPatch, config: HostConfig) -> None:
-    apply_script = _REPO_ROOT / "skills" / "callout" / "scripts" / "apply.py"
-
     def _wait_side_effect(
         exec_done_dir: Path,
         step_uuid: str,
@@ -274,7 +272,7 @@ def _wait_patch_run_callout_apply(monkeypatch: pytest.MonkeyPatch, config: HostC
         decl_files = sorted((config.jobs_dir / "declarations").glob("callout-*.json"))
         assert decl_files
         proc = subprocess.run(
-            [sys.executable, str(apply_script), str(decl_files[-1])],
+            [sys.executable, "-m", "marginalia", "skill", "callout", str(decl_files[-1])],
             capture_output=True,
             text=True,
             cwd=_REPO_ROOT,

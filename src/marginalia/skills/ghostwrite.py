@@ -2,58 +2,43 @@
 
 from __future__ import annotations
 
-import json
-import os
 import sys
-import tempfile
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
 
 from marginalia import DuplicateSectionError, check_edit, replace_section
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 
-def _host_fail(message: str) -> None:
-    print(message, file=sys.stderr)
-    raise SystemExit(2)
+def _optional_parent(context: dict[str, object], key: str) -> str | None:
+    if key not in context:
+        return None
+    value = context[key]
+    if not isinstance(value, str):
+        host_fail(f"{key} must be a string")
+    if not value.strip():
+        host_fail(f"{key} must be non-empty")
+    return value.strip()
 
 
-def _emit(text: str, *, code: int = 0) -> None:
-    print(json.dumps({"text": text, "artifacts": []}, ensure_ascii=False))
-    raise SystemExit(code)
-
-
-def _load_input(path: str) -> dict[str, object]:
-    if not path:
-        _host_fail("missing declaration input path")
-    try:
-        raw = Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
-        _host_fail(f"cannot read declaration input: {exc}")
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        _host_fail(f"declaration input is not JSON: {exc}")
-    if not isinstance(parsed, dict):
-        _host_fail("declaration input must be a JSON object")
-    return parsed
-
-
-def _require_context(data: dict[str, object]) -> tuple[Path, str]:
+def _require_context(data: dict[str, object]) -> tuple[Path, str, str | None]:
     context = data.get("context")
     if not isinstance(context, dict):
-        _host_fail("context must be an object")
+        host_fail("context must be an object")
     missing = [key for key in ("notes_dir", "ghostwrite_heading") if key not in context]
     if missing:
-        _host_fail(f"context missing keys: {', '.join(missing)}")
+        host_fail(f"context missing keys: {', '.join(missing)}")
     notes_dir = context["notes_dir"]
     ghostwrite_heading = context["ghostwrite_heading"]
     if not isinstance(notes_dir, str) or not isinstance(ghostwrite_heading, str):
-        _host_fail("context values must be strings")
+        host_fail("context values must be strings")
     if not Path(notes_dir).is_absolute():
-        _host_fail("notes_dir must be an absolute path")
+        host_fail("notes_dir must be an absolute path")
     if not ghostwrite_heading.strip():
-        _host_fail("ghostwrite_heading must be non-empty")
-    return Path(notes_dir), ghostwrite_heading.strip()
+        host_fail("ghostwrite_heading must be non-empty")
+    parent = _optional_parent(context, "ghostwrite_parent")
+    return Path(notes_dir), ghostwrite_heading.strip(), parent
 
 
 def _valid_calendar_date(value: str) -> bool:
@@ -88,26 +73,13 @@ def _validate_payload(payload: object) -> str | None:
     return None
 
 
-def _write_note(path: Path, content: str) -> None:
-    directory = path.parent
-    directory.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=directory, suffix=".marginalia.tmp")
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(content)
-        os.replace(tmp_path, path)
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
-
-
 def _apply_one_day(
     notes_dir: Path,
     ghostwrite_heading: str,
     *,
     day: str,
     body: str,
+    parent: str | None,
 ) -> str:
     path = notes_dir / f"{day}.md"
     if not path.is_file():
@@ -121,8 +93,8 @@ def _apply_one_day(
 
     normalized_body = body.strip("\n")
     try:
-        after = replace_section(before, ghostwrite_heading, normalized_body, level=2)
-        violations = check_edit(before, after, [ghostwrite_heading], level=2)
+        after = replace_section(before, ghostwrite_heading, normalized_body, level=2, parent=parent)
+        violations = check_edit(before, after, [ghostwrite_heading])
     except DuplicateSectionError as exc:
         return f"{day}: skipped ({exc})"
 
@@ -130,17 +102,18 @@ def _apply_one_day(
         first = violations[0]
         return f"{day}: skipped ({len(violations)} violation(s); first {first.kind} at line {first.line})"
 
-    _write_note(path, after)
+    write_note(path, after)
     return f"{day}: written"
 
 
-def main() -> None:
-    data = _load_input(sys.argv[1] if len(sys.argv) > 1 else "")
-    notes_dir, ghostwrite_heading = _require_context(data)
+def main(input_path: str) -> NoReturn:
+    data = load_input(input_path)
+    notes_dir, ghostwrite_heading, parent = _require_context(data)
+    check_parent(ghostwrite_heading, parent)
 
     payload_error = _validate_payload(data.get("payload"))
     if payload_error is not None:
-        _emit(payload_error)
+        emit(payload_error)
 
     items = data["payload"]["items"]  # type: ignore[index]
     lines: list[str] = []
@@ -153,11 +126,12 @@ def main() -> None:
                 ghostwrite_heading,
                 day=str(day),
                 body=str(body),
+                parent=parent,
             ),
         )
 
-    _emit("\n".join(lines))
+    emit("\n".join(lines))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "")

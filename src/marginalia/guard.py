@@ -9,8 +9,8 @@ from typing import Literal
 
 from marginalia.exceptions import DuplicateSectionError
 from marginalia.sections import (
-    _iter_headings,
     _matching_heading_indices,
+    _parse_spec,
     _section_end_line,
 )
 
@@ -24,34 +24,33 @@ class Violation:
     text: str
 
 
-def _writable_names(writable: Sequence[str]) -> set[str]:
-    return {name.strip() for name in writable}
+def _parse_writable(writable: Sequence[str], default_level: int) -> list[tuple[str, int]]:
+    # Deduplicate while keeping order: repeating a spec (or writing it with and
+    # without hashes) names the same section and must not be an error.
+    return list(dict.fromkeys(_parse_spec(item, default_level) for item in writable))
 
 
-def _ensure_no_duplicate_writable(text: str, writable: set[str], level: int) -> None:
-    for name in writable:
+def _ensure_no_duplicate_writable(text: str, specs: list[tuple[str, int]]) -> None:
+    for name, level in specs:
         if len(_matching_heading_indices(text, name, level)) > 1:
             raise DuplicateSectionError(f"duplicate writable section heading: {name!r}")
 
 
-def _writable_spans(text: str, writable: set[str], level: int) -> list[tuple[int, int, int]]:
+def _writable_spans(text: str, specs: list[tuple[str, int]]) -> list[tuple[int, int, int]]:
     spans: list[tuple[int, int, int]] = []
-    for heading_line, line_level, name in _iter_headings(text):
-        if line_level != level or name not in writable:
-            continue
-        body_start = heading_line + 1
-        body_end = _section_end_line(text, heading_line, level)
-        spans.append((heading_line, body_start, body_end))
+    for name, level in specs:
+        for heading_line in _matching_heading_indices(text, name, level):
+            body_start = heading_line + 1
+            body_end = _section_end_line(text, heading_line, level)
+            spans.append((heading_line, body_start, body_end))
     return spans
 
 
-def _protected_view(text: str, writable: set[str], level: int) -> tuple[list[object], list[int]]:
+def _protected_view(text: str, specs: list[tuple[str, int]]) -> tuple[list[object], list[int]]:
     lines = text.splitlines()
     skip: set[int] = set()
-    # Maps each writable heading line to the 1-based number of its last body
-    # line (the heading itself when the body is empty).
     writable_headings: dict[int, int] = {}
-    for heading_line, body_start, body_end in _writable_spans(text, writable, level):
+    for heading_line, body_start, body_end in _writable_spans(text, specs):
         writable_headings[heading_line] = body_end
         skip.update(range(body_start, body_end))
 
@@ -63,42 +62,56 @@ def _protected_view(text: str, writable: set[str], level: int) -> tuple[list[obj
         protected.append(line)
         line_map.append(index + 1)
         if index in writable_headings:
-            # Every writable section gets one body token, even when the body is
-            # empty, so filling an empty section is not reported as an insertion.
             protected.append(_BODY_TOKEN)
             line_map.append(writable_headings[index])
     return protected, line_map
 
 
-def _section_names(text: str, level: int) -> set[str]:
-    return {name for _index, line_level, name in _iter_headings(text) if line_level == level}
+def _present_writable_keys(text: str, specs: list[tuple[str, int]]) -> set[tuple[str, int]]:
+    present: set[tuple[str, int]] = set()
+    for name, level in specs:
+        matches = _matching_heading_indices(text, name, level)
+        if len(matches) > 1:
+            raise DuplicateSectionError(f"duplicate writable section heading: {name!r}")
+        if matches:
+            present.add((name, level))
+    return present
 
 
-def _peel_trailing_new_sections(before: str, after: str, writable: set[str], level: int) -> str:
+def _remove_new_writable_sections(before: str, after: str, specs: list[tuple[str, int]]) -> str:
     if not before:
         return after
-    before_line_count = len(before.splitlines())
+    before_keys = _present_writable_keys(before, specs)
     lines = after.splitlines()
-    before_names = _section_names(before, level)
-    while lines:
-        last_heading: int | None = None
-        last_name = ""
-        for heading_line, line_level, name in _iter_headings("\n".join(lines)):
-            if line_level == level:
-                last_heading = heading_line
-                last_name = name
-        if last_heading is None:
-            break
-        if last_name not in writable or last_name in before_names:
-            break
-        body_end = _section_end_line("\n".join(lines), last_heading, level)
-        if body_end != len(lines):
-            break
-        lines = lines[:last_heading]
-        # Drop only separator blank lines added after the original document.
-        while lines and lines[-1] == "" and len(lines) > before_line_count:
-            lines.pop()
-    return "".join(f"{line}\n" for line in lines)
+    removals: list[tuple[int, int]] = []
+    for name, level in specs:
+        key = (name, level)
+        if key in before_keys:
+            continue
+        for heading_line in _matching_heading_indices(after, name, level):
+            body_end = _section_end_line(after, heading_line, level)
+            removals.append((heading_line, body_end))
+    if not removals:
+        return after
+    # A new writable section may be nested in another new one; merge the
+    # overlapping ranges so deleting one does not shift the other.
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(removals):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    for start, end in reversed(merged):
+        del lines[start:end]
+    if not after:
+        return ""
+    had_trailing_newline = after.endswith(("\n", "\r\n"))
+    if not lines:
+        return "\n" if had_trailing_newline else ""
+    rebuilt = "\n".join(lines)
+    if had_trailing_newline:
+        rebuilt += "\n"
+    return rebuilt
 
 
 def _expand_opcodes(
@@ -163,14 +176,13 @@ def check_edit(
     *,
     level: int = 2,
 ) -> list[Violation]:
-    names = _writable_names(writable)
-    _ensure_no_duplicate_writable(before, names, level)
-    _ensure_no_duplicate_writable(after, names, level)
+    specs = _parse_writable(writable, level)
+    _ensure_no_duplicate_writable(before, specs)
+    _ensure_no_duplicate_writable(after, specs)
 
-    trimmed_after = _peel_trailing_new_sections(before, after, names, level)
-    before_view, before_lines = _protected_view(before, names, level)
-    after_view, _after_lines = _protected_view(trimmed_after, names, level)
+    trimmed_after = _remove_new_writable_sections(before, after, specs)
+    before_view, before_lines = _protected_view(before, specs)
+    after_view, _after_lines = _protected_view(trimmed_after, specs)
 
     matcher = SequenceMatcher(a=before_view, b=after_view, autojunk=False)
-    violations = _expand_opcodes(before_view, after_view, before_lines, matcher)
-    return violations
+    return _expand_opcodes(before_view, after_view, before_lines, matcher)

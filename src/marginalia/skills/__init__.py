@@ -1,0 +1,1 @@
+"""Installed skill apply entry points (see ``python -m marginalia skill``)."""
