@@ -177,7 +177,7 @@ def _insert_missing_section(
     new_lines = [heading_line, *content_lines]
     insert_at = len(text.splitlines())
     if parent is not None:
-        parent_name, parent_level = _parse_spec(parent, level)
+        _parent_name, parent_level = _parse_spec(parent, level)
         if parent_level >= section_level:
             raise ValueError("parent must be shallower than heading")
         parent_span = find_section(text, parent, level=level)

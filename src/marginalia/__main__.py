@@ -128,7 +128,7 @@ def _guard_main(args: argparse.Namespace) -> int:
 
 def _skill_main(args: argparse.Namespace) -> int:
     module = importlib.import_module(f"marginalia.skills.{args.name}")
-    main = getattr(module, "main")
+    main = module.main
     main(args.input_path)
     return 0
 

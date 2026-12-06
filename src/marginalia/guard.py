@@ -100,7 +100,7 @@ def _remove_new_writable_sections(before: str, after: str, specs: list[tuple[str
         del lines[start:end]
     if not after:
         return ""
-    had_trailing_newline = after.endswith("\n") or after.endswith("\r\n")
+    had_trailing_newline = after.endswith(("\n", "\r\n"))
     if not lines:
         return "\n" if had_trailing_newline else ""
     rebuilt = "\n".join(lines)
