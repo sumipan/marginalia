@@ -257,3 +257,19 @@ def test_host_errors_exit_two(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert result.stdout == ""
     assert note.read_bytes() == before
+
+def test_parent_not_shallower_is_host_error(tmp_path: Path) -> None:
+    """A parent at the review level or deeper is an input error (exit 2)."""
+    note = tmp_path / "note.md"
+    note.write_text("## Day\nbody\n", encoding="utf-8")
+    before = note.read_bytes()
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        body="text",
+        context={"review_heading": "## Review", "review_parent": "### Day", "persona_name": "critic"},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert note.read_bytes() == before

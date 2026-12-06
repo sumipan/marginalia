@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit, find_section
-from marginalia.skills._io import emit, host_fail, load_input, write_note
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 _TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
@@ -116,6 +116,7 @@ def _dedupe_lines(
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
     note_path_str, append_heading, parent = _require_context(data)
+    check_parent(append_heading, parent)
 
     entries, payload_error = _parse_payload(data)
     if payload_error is not None:

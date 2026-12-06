@@ -9,10 +9,25 @@ import tempfile
 from pathlib import Path
 from typing import NoReturn
 
+from marginalia.sections import _parse_spec
+
 
 def host_fail(message: str) -> NoReturn:
     print(message, file=sys.stderr)
     raise SystemExit(2)
+
+
+def check_parent(heading: str, parent: str | None) -> None:
+    """Fail as an input error when the parent is not shallower than the heading."""
+    if parent is None:
+        return
+    try:
+        _name, heading_level = _parse_spec(heading, 2)
+        _parent_name, parent_level = _parse_spec(parent, 2)
+    except ValueError as exc:
+        host_fail(str(exc))
+    if parent_level >= heading_level:
+        host_fail("parent must be shallower than heading")
 
 
 def emit(text: str, *, code: int = 0) -> NoReturn:

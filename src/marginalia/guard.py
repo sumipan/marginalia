@@ -25,12 +25,9 @@ class Violation:
 
 
 def _parse_writable(writable: Sequence[str], default_level: int) -> list[tuple[str, int]]:
-    return [_parse_spec(item, default_level) for item in writable]
-
-
-def _ensure_unique_writable_specs(specs: list[tuple[str, int]]) -> None:
-    if len(set(specs)) != len(specs):
-        raise ValueError("writable must not contain duplicate section specs")
+    # Deduplicate while keeping order: repeating a spec (or writing it with and
+    # without hashes) names the same section and must not be an error.
+    return list(dict.fromkeys(_parse_spec(item, default_level) for item in writable))
 
 
 def _ensure_no_duplicate_writable(text: str, specs: list[tuple[str, int]]) -> None:
@@ -96,7 +93,15 @@ def _remove_new_writable_sections(before: str, after: str, specs: list[tuple[str
             removals.append((heading_line, body_end))
     if not removals:
         return after
-    for start, end in sorted(removals, key=lambda item: item[0], reverse=True):
+    # A new writable section may be nested in another new one; merge the
+    # overlapping ranges so deleting one does not shift the other.
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(removals):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    for start, end in reversed(merged):
         del lines[start:end]
     if not after:
         return ""
@@ -172,7 +177,6 @@ def check_edit(
     level: int = 2,
 ) -> list[Violation]:
     specs = _parse_writable(writable, level)
-    _ensure_unique_writable_specs(specs)
     _ensure_no_duplicate_writable(before, specs)
     _ensure_no_duplicate_writable(after, specs)
 

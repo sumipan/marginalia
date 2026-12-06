@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, check_edit, replace_section
-from marginalia.skills._io import emit, host_fail, load_input, write_note
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 
 def _optional_parent(context: dict[str, object], key: str) -> str | None:
@@ -109,6 +109,7 @@ def _apply_one_day(
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
     notes_dir, ghostwrite_heading, parent = _require_context(data)
+    check_parent(ghostwrite_heading, parent)
 
     payload_error = _validate_payload(data.get("payload"))
     if payload_error is not None:

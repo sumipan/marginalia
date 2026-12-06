@@ -89,3 +89,19 @@ def test_new_section_after_trailing_blank_line_is_allowed() -> None:
 
     assert check_edit(before, after, ["One", "Notes"]) == []
     assert check_edit(before, "## One\na\n", ["Notes"]) == [Violation(kind="removed", line=3, text="")]
+
+
+def test_new_nested_writable_sections_are_removed_once() -> None:
+    """A new writable section nested in another new one does not shift removal."""
+    before = "## Day\nx\n## Tail\nkeep\nk2\n"
+    after = "## Day\nx\n## Feedback\nf\n### Review\nr\n## Tail\nkeep\nk2\n"
+
+    assert check_edit(before, after, ["## Feedback", "### Review"]) == []
+
+
+def test_repeated_writable_spec_is_accepted() -> None:
+    """The same section named twice (with and without hashes) is not an error."""
+    before = "## Day\nx\n## Tail\nkeep\n"
+    after = "## Day\ny\n## Tail\nkeep\n"
+
+    assert check_edit(before, after, ["Day", "## Day"]) == []

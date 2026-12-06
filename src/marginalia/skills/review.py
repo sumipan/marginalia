@@ -9,7 +9,7 @@ from typing import NoReturn
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit, find_section, replace_section
 from marginalia.sections import _parse_spec
-from marginalia.skills._io import emit, host_fail, load_input, write_note
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 
 def _forbidden_subheading_re(min_level: int) -> re.Pattern[str]:
@@ -90,6 +90,7 @@ def _apply_review(
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
     note_path_str, review_heading, persona_name, parent = _require_context(data)
+    check_parent(review_heading, parent)
     _name, review_level = _parse_spec(review_heading, 2)
     if review_level >= 6:
         host_fail("review_heading must be shallower than level 6")

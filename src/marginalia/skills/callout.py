@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit
-from marginalia.skills._io import emit, host_fail, load_input, write_note
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 
 def _optional_parent(context: dict[str, object], key: str) -> str | None:
@@ -57,6 +57,7 @@ def _validate_payload(payload: object) -> tuple[str, str] | None:
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
     note_path, heading, parent = _require_context(data)
+    check_parent(heading, parent)
 
     parsed = _validate_payload(data.get("payload"))
     if parsed is None:

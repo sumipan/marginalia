@@ -10,7 +10,7 @@ from typing import NoReturn
 from marginalia import DuplicateSectionError, append_to_section, check_edit
 from marginalia.observe import ack, digest
 from marginalia.sections import _parse_spec
-from marginalia.skills._io import emit, host_fail, load_input, write_note
+from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
 
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -82,6 +82,7 @@ def _parse_payload(data: dict[str, object], *, min_subheading_level: int) -> tup
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
     note_path_str, review_heading, observe_heading, observe_state_dir, persona_name, parent = _require_context(data)
+    check_parent(observe_heading, parent)
     _name, observe_level = _parse_spec(observe_heading, 2)
 
     digest_hex, body, payload_error = _parse_payload(data, min_subheading_level=observe_level + 1)
