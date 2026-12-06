@@ -1,0 +1,15 @@
+jobs:
+  - id: review-critic
+    mode: scheduled
+    every_day_at: "23:00"
+    action: review
+    notify: silent
+    action_args:
+      persona: critic
+
+  - id: review-editor
+    mode: chained
+    depends_on: [review-critic]
+    action: review
+    action_args:
+      persona: editor

@@ -1,0 +1,7 @@
+engines:
+  claude:
+    - claude-sonnet-5-5
+  cursor:
+    - auto
+  shell:
+    - bash

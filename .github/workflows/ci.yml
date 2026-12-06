@@ -22,8 +22,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Install ghdag and mltgnt from GitHub
+        run: |
+          pip install "ghdag @ git+https://github.com/sumipan/ghdag.git@v0.161.2"
+          pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt.git@v0.151.0"
+
       - name: Install package
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,host]"
 
       - name: Lint (ruff)
         run: ruff check src/ tests/
