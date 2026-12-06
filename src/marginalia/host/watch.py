@@ -40,7 +40,7 @@ def observe_action(
     if not notes_root.is_dir():
         return True, ""
 
-    for note in sorted(notes_root.rglob("*.md")):
+    for note in sorted(notes_root.glob("*.md")):
         change = check(
             note,
             state_root,

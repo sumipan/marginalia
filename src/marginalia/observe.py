@@ -26,17 +26,20 @@ def _writable_names(writable: Sequence[str]) -> set[str]:
 
 
 def human_content(text: str, writable: Sequence[str], *, level: int = 2) -> str:
-    """Return note text with writable section bodies removed."""
+    """Return note text with writable sections (heading and body) removed."""
     names = _writable_names(writable)
     lines = text.splitlines()
     skip: set[int] = set()
     for heading_line, line_level, name in _iter_headings(text):
         if line_level != level or name not in names:
             continue
-        body_start = heading_line + 1
         body_end = _section_end_line(text, heading_line, level)
-        skip.update(range(body_start, body_end))
+        # Drop the heading line too: the skill may create the section, and that
+        # must not count as a human change.
+        skip.update(range(heading_line, body_end))
     kept = [line for index, line in enumerate(lines) if index not in skip]
+    while kept and not kept[-1].strip():
+        kept.pop()
     return "\n".join(kept)
 
 
