@@ -57,3 +57,16 @@ def test_new_non_writable_section_is_rejected() -> None:
         Violation(kind="inserted", line=2, text="## Extra"),
         Violation(kind="inserted", line=2, text="b"),
     ]
+
+def test_filling_empty_writable_section_is_allowed() -> None:
+    for before in ("## Notes\n## Tail\nkeep\n", "# Top\n## Notes\n"):
+        for after in (append_to_section(before, "Notes", "x"), replace_section(before, "Notes", "x\ny")):
+            assert check_edit(before, after, ["Notes"]) == []
+
+
+def test_new_section_after_trailing_blank_line_is_allowed() -> None:
+    before = "## One\na\n\n"
+    after = append_to_section(before, "Notes", "x")
+
+    assert check_edit(before, after, ["One", "Notes"]) == []
+    assert check_edit(before, "## One\na\n", ["One"]) == [Violation(kind="removed", line=3, text="")]
