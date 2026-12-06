@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit, find_section, replace_section
+
+_SUBHEADING_LINE_RE = re.compile(r"^ {0,3}#{3,6}(?: |$)")
 
 
 def _host_fail(message: str) -> None:
@@ -68,6 +71,9 @@ def _parse_payload(data: dict[str, object]) -> tuple[str | None, str | None]:
     stripped = body.strip("\n")
     if not stripped.strip():
         return None, "payload body is empty"
+    for line in stripped.splitlines():
+        if _SUBHEADING_LINE_RE.match(line):
+            return None, f"payload body must not contain subheading lines: {line!r}"
     return stripped, None
 
 
@@ -116,10 +122,10 @@ def main() -> None:
 
     try:
         after = _apply_review(before, review_heading, persona_name, body or "")
+        violations = check_edit(before, after, [review_heading], level=2)
     except DuplicateSectionError as exc:
         _emit(str(exc))
 
-    violations = check_edit(before, after, [review_heading], level=2)
     if violations:
         first = violations[0]
         _emit(

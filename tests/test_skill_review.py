@@ -177,6 +177,16 @@ def test_rejects_without_writing(tmp_path: Path) -> None:
     assert evil.read_bytes() == before_evil
     assert _parse_stdout(result)["text"]
 
+    for index, bad_body in enumerate(("## Reviews\nhijack", "### editor\nimpersonate")):
+        target = tmp_path / f"heading{index}.md"
+        target.write_text("## Notes\n", encoding="utf-8")
+        before_target = target.read_bytes()
+        input_target = _declaration_path(tmp_path / f"h{index}", note_path=target, body=bad_body)
+        result = _run_apply(input_target)
+        assert result.returncode == 0, result.stderr
+        assert target.read_bytes() == before_target
+        assert _parse_stdout(result)["text"]
+
 
 def test_host_errors_exit_two(tmp_path: Path) -> None:
     note = tmp_path / "note.md"
