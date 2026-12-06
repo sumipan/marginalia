@@ -151,3 +151,4 @@ def test_digest_mismatch_not_written(tmp_path: Path) -> None:
     assert result.returncode == 0
     assert note.read_text(encoding="utf-8") == before
     assert digest(before, _WRITABLE) != wrong
+    assert check(note, state_dir, writable=_WRITABLE, settle=_SETTLE, now=now + _SETTLE) == change

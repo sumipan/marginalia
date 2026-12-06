@@ -85,6 +85,7 @@ def test_observe_action_runs_one_turn_per_changed_note(tmp_path: Path) -> None:
         id="observe-reader",
         mode="interval",
         action="observe",
+        notify="silent",
         action_args={"persona": "reader", "settle_minutes": 5},
     )
     ok, _summary = observe_action(job, handler=handler, config=config, now=lambda: now)
