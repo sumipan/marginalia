@@ -127,8 +127,9 @@ def test_written_reaction_advances_seen(tmp_path: Path) -> None:
     text = note.read_text(encoding="utf-8")
     assert "## Observations" in text
     assert "Noted the addition." in text
-    # Use a clock past the real write mtime so the settle gate cannot mask a missed ack.
-    later = datetime.now(UTC) + timedelta(hours=1)
+    # Use a clock past the note mtime so the settle gate cannot mask a missed ack.
+    _touch(note, now)
+    later = now + timedelta(hours=1)
     assert check(note, state_dir, writable=_WRITABLE, settle=_SETTLE, now=later) is None
     state = json.loads(next(state_dir.glob("*.json")).read_text(encoding="utf-8"))
     assert state["digest"] == change.digest
