@@ -8,39 +8,25 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit, find_section
-from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
+from marginalia.skills._io import (
+    check_parent,
+    emit,
+    host_fail,
+    load_input,
+    optional_context,
+    require_context,
+    write_note,
+)
 
 _TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
-def _optional_parent(context: dict[str, object], key: str) -> str | None:
-    if key not in context:
-        return None
-    value = context[key]
-    if not isinstance(value, str):
-        host_fail(f"{key} must be a string")
-    if not value.strip():
-        host_fail(f"{key} must be non-empty")
-    return value.strip()
-
-
 def _require_context(data: dict[str, object]) -> tuple[str, str, str | None]:
-    context = data.get("context")
-    if not isinstance(context, dict):
-        host_fail("context must be an object")
-    missing = [key for key in ("note_path", "append_heading") if key not in context]
-    if missing:
-        host_fail(f"context missing keys: {', '.join(missing)}")
-    note_path = context["note_path"]
-    append_heading = context["append_heading"]
-    if not isinstance(note_path, str) or not isinstance(append_heading, str):
-        host_fail("context values must be strings")
+    note_path, append_heading = require_context(data, "note_path", "append_heading")
     if not Path(note_path).is_absolute():
         host_fail("note_path must be an absolute path")
-    if not append_heading.strip():
-        host_fail("append_heading must be non-empty")
-    parent = _optional_parent(context, "append_parent")
-    return note_path, append_heading.strip(), parent
+    parent = optional_context(data, "append_parent")
+    return note_path, append_heading, parent
 
 
 def _valid_time(value: object) -> bool:

@@ -9,6 +9,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from marginalia.observe import ack, check, digest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -34,7 +36,7 @@ def _declaration_path(
     body: str,
     digest_hex: str,
     state_dir: Path,
-    context: dict[str, str] | None = None,
+    context: dict[str, object] | None = None,
 ) -> Path:
     ctx = {
         "note_path": str(note_path.resolve()),
@@ -189,3 +191,37 @@ def test_digest_mismatch_not_written(tmp_path: Path) -> None:
     assert note.read_text(encoding="utf-8") == before
     assert digest(before, _WRITABLE) != wrong
     assert check(note, state_dir, writable=_WRITABLE, settle=_SETTLE, now=now + _SETTLE) == change
+
+
+_REQUIRED_CONTEXT_KEYS = (
+    "note_path",
+    "review_heading",
+    "observe_heading",
+    "observe_state_dir",
+    "persona_name",
+)
+
+
+@pytest.mark.parametrize("key", _REQUIRED_CONTEXT_KEYS)
+@pytest.mark.parametrize("bad_value", [None, 7])
+def test_rejects_non_string_context_values(tmp_path: Path, key: str, bad_value: object) -> None:
+    """Non-string required context values exit 2 without side effects (Issue #9913 AC1)."""
+    state_dir = tmp_path / "observe" / "state"
+    note = tmp_path / "note.md"
+    note.write_text("## Notes\nHello.\n", encoding="utf-8")
+    digest_hex = digest(note.read_text(encoding="utf-8"), _WRITABLE)
+    input_path = _declaration_path(
+        tmp_path,
+        note_path=note,
+        body="Observation text.",
+        digest_hex=digest_hex,
+        state_dir=state_dir,
+        context={key: bad_value},
+    )
+    before = note.read_bytes()
+    result = _run_apply(input_path)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert key in result.stderr
+    assert note.read_bytes() == before
+    assert not state_dir.exists()

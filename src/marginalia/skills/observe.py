@@ -10,20 +10,17 @@ from typing import NoReturn
 from marginalia import DuplicateSectionError, append_to_section, check_edit
 from marginalia.observe import ack, digest
 from marginalia.sections import _parse_spec
-from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
+from marginalia.skills._io import (
+    check_parent,
+    emit,
+    host_fail,
+    load_input,
+    optional_context,
+    require_context,
+    write_note,
+)
 
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
-
-
-def _optional_parent(context: dict[str, object], key: str) -> str | None:
-    if key not in context:
-        return None
-    value = context[key]
-    if not isinstance(value, str):
-        host_fail(f"{key} must be a string")
-    if not value.strip():
-        host_fail(f"{key} must be non-empty")
-    return value.strip()
 
 
 def _forbidden_subheading_re(min_level: int) -> re.Pattern[str]:
@@ -31,30 +28,24 @@ def _forbidden_subheading_re(min_level: int) -> re.Pattern[str]:
 
 
 def _require_context(data: dict[str, object]) -> tuple[str, str, str, str, str, str | None]:
-    context = data.get("context")
-    if not isinstance(context, dict):
-        host_fail("context must be an object")
-    keys = ("note_path", "review_heading", "observe_heading", "observe_state_dir", "persona_name")
-    missing = [key for key in keys if key not in context]
-    if missing:
-        host_fail(f"context missing keys: {', '.join(missing)}")
-    values = tuple(str(context[key]) for key in keys)
-    note_path, review_heading, observe_heading, observe_state_dir, persona_name = values
+    (
+        note_path,
+        review_heading,
+        observe_heading,
+        observe_state_dir,
+        persona_name,
+    ) = require_context(
+        data,
+        "note_path",
+        "review_heading",
+        "observe_heading",
+        "observe_state_dir",
+        "persona_name",
+    )
     if not Path(note_path).is_absolute():
         host_fail("note_path must be an absolute path")
-    if not review_heading.strip() or not observe_heading.strip() or not persona_name.strip():
-        host_fail("review_heading, observe_heading, and persona_name must be non-empty")
-    if not observe_state_dir.strip():
-        host_fail("observe_state_dir must be non-empty")
-    parent = _optional_parent(context, "observe_parent")
-    return (
-        note_path,
-        review_heading.strip(),
-        observe_heading.strip(),
-        observe_state_dir.strip(),
-        persona_name.strip(),
-        parent,
-    )
+    parent = optional_context(data, "observe_parent")
+    return note_path, review_heading, observe_heading, observe_state_dir, persona_name, parent
 
 
 def _parse_payload(data: dict[str, object], *, min_subheading_level: int) -> tuple[str | None, str | None, str | None]:

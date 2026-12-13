@@ -8,37 +8,23 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, check_edit, replace_section
-from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
-
-
-def _optional_parent(context: dict[str, object], key: str) -> str | None:
-    if key not in context:
-        return None
-    value = context[key]
-    if not isinstance(value, str):
-        host_fail(f"{key} must be a string")
-    if not value.strip():
-        host_fail(f"{key} must be non-empty")
-    return value.strip()
+from marginalia.skills._io import (
+    check_parent,
+    emit,
+    host_fail,
+    load_input,
+    optional_context,
+    require_context,
+    write_note,
+)
 
 
 def _require_context(data: dict[str, object]) -> tuple[Path, str, str | None]:
-    context = data.get("context")
-    if not isinstance(context, dict):
-        host_fail("context must be an object")
-    missing = [key for key in ("notes_dir", "ghostwrite_heading") if key not in context]
-    if missing:
-        host_fail(f"context missing keys: {', '.join(missing)}")
-    notes_dir = context["notes_dir"]
-    ghostwrite_heading = context["ghostwrite_heading"]
-    if not isinstance(notes_dir, str) or not isinstance(ghostwrite_heading, str):
-        host_fail("context values must be strings")
+    notes_dir, ghostwrite_heading = require_context(data, "notes_dir", "ghostwrite_heading")
     if not Path(notes_dir).is_absolute():
         host_fail("notes_dir must be an absolute path")
-    if not ghostwrite_heading.strip():
-        host_fail("ghostwrite_heading must be non-empty")
-    parent = _optional_parent(context, "ghostwrite_parent")
-    return Path(notes_dir), ghostwrite_heading.strip(), parent
+    parent = optional_context(data, "ghostwrite_parent")
+    return Path(notes_dir), ghostwrite_heading, parent
 
 
 def _valid_calendar_date(value: str) -> bool:
