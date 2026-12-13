@@ -23,7 +23,7 @@ Components (start each in its own process):
   3. python -m marginalia.host --config <host.yaml> scheduler
 
 The example config writes runtime state under examples/minimal-host/.state/.
-Set GHDAG_LLM_MODELS to the path in host.yaml when it is not already exported.
+The model map file is set by llm_models in host.yaml.
 """
 
 
@@ -34,8 +34,15 @@ def _fail(reasons: list[str]) -> None:
 
 
 def _apply_llm_models_env(config: HostConfig) -> None:
-    if not os.environ.get("GHDAG_LLM_MODELS"):
-        os.environ["GHDAG_LLM_MODELS"] = str(config.llm_models)
+    exported = os.environ.get("GHDAG_LLM_MODELS")
+    if exported and Path(exported).resolve() != config.llm_models.resolve():
+        _fail(
+            [
+                f"GHDAG_LLM_MODELS ({exported}) differs from llm_models in host.yaml ({config.llm_models})",
+                "Set llm_models in host.yaml and unset GHDAG_LLM_MODELS",
+            ]
+        )
+    os.environ["GHDAG_LLM_MODELS"] = str(config.llm_models)
 
 
 def _run_runner(config: HostConfig) -> None:
