@@ -7,37 +7,23 @@ from pathlib import Path
 from typing import NoReturn
 
 from marginalia import DuplicateSectionError, append_to_section, check_edit
-from marginalia.skills._io import check_parent, emit, host_fail, load_input, write_note
-
-
-def _optional_parent(context: dict[str, object], key: str) -> str | None:
-    if key not in context:
-        return None
-    value = context[key]
-    if not isinstance(value, str):
-        host_fail(f"{key} must be a string")
-    if not value.strip():
-        host_fail(f"{key} must be non-empty")
-    return value.strip()
+from marginalia.skills._io import (
+    check_parent,
+    emit,
+    host_fail,
+    load_input,
+    optional_context,
+    require_context,
+    write_note,
+)
 
 
 def _require_context(data: dict[str, object]) -> tuple[Path, str, str | None]:
-    context = data.get("context")
-    if not isinstance(context, dict):
-        host_fail("context must be an object")
-    missing = [key for key in ("note_path", "callout_heading") if key not in context]
-    if missing:
-        host_fail(f"context missing keys: {', '.join(missing)}")
-    note_path = context["note_path"]
-    callout_heading = context["callout_heading"]
-    if not isinstance(note_path, str) or not isinstance(callout_heading, str):
-        host_fail("context values must be strings")
+    note_path, callout_heading = require_context(data, "note_path", "callout_heading")
     if not Path(note_path).is_absolute():
         host_fail("note_path must be an absolute path")
-    if not callout_heading.strip():
-        host_fail("callout_heading must be non-empty")
-    parent = _optional_parent(context, "callout_parent")
-    return Path(note_path), callout_heading.strip(), parent
+    parent = optional_context(data, "callout_parent")
+    return Path(note_path), callout_heading, parent
 
 
 def _validate_payload(payload: object) -> tuple[str, str] | None:

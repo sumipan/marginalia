@@ -30,9 +30,40 @@ def check_parent(heading: str, parent: str | None) -> None:
         host_fail("parent must be shallower than heading")
 
 
-def emit(text: str, *, code: int = 0) -> NoReturn:
+def _context_dict(data: dict[str, object]) -> dict[str, object]:
+    context = data.get("context")
+    if not isinstance(context, dict):
+        host_fail("context must be an object")
+    return context
+
+
+def _validated_context_string(key: str, value: object) -> str:
+    if not isinstance(value, str):
+        host_fail(f"{key} must be a string")
+    stripped = value.strip()
+    if not stripped:
+        host_fail(f"{key} must be non-empty")
+    return stripped
+
+
+def require_context(data: dict[str, object], *keys: str) -> list[str]:
+    context = _context_dict(data)
+    missing = [key for key in keys if key not in context]
+    if missing:
+        host_fail(f"context missing keys: {', '.join(missing)}")
+    return [_validated_context_string(key, context[key]) for key in keys]
+
+
+def optional_context(data: dict[str, object], key: str) -> str | None:
+    context = _context_dict(data)
+    if key not in context:
+        return None
+    return _validated_context_string(key, context[key])
+
+
+def emit(text: str) -> NoReturn:
     print(json.dumps({"text": text, "artifacts": []}, ensure_ascii=False))
-    raise SystemExit(code)
+    raise SystemExit(0)
 
 
 def load_input(path: str) -> dict[str, object]:
