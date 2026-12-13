@@ -1,11 +1,78 @@
 # marginalia
 
-> Open-source library for persona-written annotations in the margins of notes written by people.
+> Library for section-scoped margins on human-written notes, edit guards, packaged skills, and an optional minimal host.
 
 ## Docs
 
-- [README](README.md)
+- [Quick Start](README.md#quick-start)
+- [Public API](README.md#public-api)
+- [CLI Reference](README.md#cli-reference)
+- [Skills](README.md#skills)
+- [Configuration](README.md#configuration)
+- [Error Reference](README.md#error-reference)
 
 ## Public API
 
-- `marginalia` — MarginaliaError, __version__
+Import these names from `marginalia`.
+
+- `DuplicateSectionError` — same section heading appears more than once
+- `MarginaliaError` — base exception for library errors
+- `Violation` — one edit outside a writable section (`kind`, `line`, `text`)
+- `__version__` — installed distribution version
+- `append_to_section` — append content inside a writable section
+- `check_edit` — list violations when text changes outside writable sections
+- `find_section` — locate a section body as line indices
+- `replace_section` — replace a section body, or create the section when missing
+
+## CLI
+
+### `python -m marginalia guard`
+
+Writable-scope check against a Git base revision. Exit **0** — no violations; **1** — violations (stdout is JSON); **2** — invalid input or Git failure.
+
+### `python -m marginalia skill <name>`
+
+Runs a bundled skill (`review`, `ghostwrite`, `observe`, `append`, `callout`). Exit **0** — stdout is result JSON; **2** — input or context error. Exit **0** does not always mean the note was updated; read the `text` field in the result.
+
+### `python -m marginalia.host`
+
+```
+python -m marginalia.host --config <host.yaml> {runner,webchat,scheduler,check}
+```
+
+`check` exits **0** when startup validation passes. Any component exits **1** when startup checks fail and **2** on argument errors.
+
+## Skills
+
+Bundled skills and their declaration names (payload and `context` shapes: [Skills](README.md#skills)).
+
+| Skill | Declaration |
+|---|---|
+| `review` | `MARGINALIA_REVIEW` |
+| `ghostwrite` | `MARGINALIA_GHOSTWRITE` |
+| `observe` | `MARGINALIA_OBSERVE` |
+| `append` | `MARGINALIA_APPEND` |
+| `callout` | `MARGINALIA_CALLOUT` |
+
+## Host configuration
+
+`host.yaml` for the minimal host. All keys below are **required**; unknown keys are rejected. Relative paths resolve from the config file directory.
+
+- `state_dir`
+- `notes_dir`
+- `agents_dir`
+- `skills_dir`
+- `schedule`
+- `llm_models`
+- `review_heading`
+- `append_heading`
+- `observe_heading`
+- `webchat_persona`
+- `webchat_port`
+
+## Errors
+
+| Name | Base class |
+|---|---|
+| `MarginaliaError` | `Exception` |
+| `DuplicateSectionError` | `MarginaliaError` |
