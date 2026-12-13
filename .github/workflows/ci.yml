@@ -25,7 +25,7 @@ jobs:
       - name: Install ghdag and mltgnt from GitHub
         run: |
           pip install "ghdag @ git+https://github.com/sumipan/ghdag.git@v0.161.2"
-          pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt.git@v0.151.0"
+          pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt.git@v0.153.3"
 
       - name: Install package
         run: pip install -e ".[dev,host]"

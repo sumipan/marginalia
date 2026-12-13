@@ -8,6 +8,7 @@ import sys
 import textwrap
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -15,6 +16,7 @@ pytest.importorskip("mltgnt")
 pytest.importorskip("ghdag")
 
 from mltgnt.interfaces.turn import TurnInput
+from mltgnt.skill.declarations import DeclarationResult
 
 from marginalia.callout import Target, register, resolve
 from marginalia.host.config import HostConfig
@@ -115,28 +117,6 @@ def _host_config(tmp_path: Path) -> HostConfig:
     )
 
 
-def _materialize_shell_result(jobs_dir: Path, exec_done_dir: Path, step_uuid: str) -> None:
-    exec_path = jobs_dir / "exec.jsonl"
-    result_name = ""
-    for line in reversed(exec_path.read_text(encoding="utf-8").splitlines()):
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        record = json.loads(line)
-        if step_uuid in json.dumps(record):
-            result_path = record.get("result_path", "")
-            result_name = Path(result_path).name
-            break
-    if not result_name:
-        result_name = f"shell-result-{step_uuid}.md"
-    (jobs_dir / result_name).write_text(
-        json.dumps({"text": "ok", "artifacts": []}),
-        encoding="utf-8",
-    )
-    exec_done_dir.mkdir(parents=True, exist_ok=True)
-    (exec_done_dir / step_uuid).write_text("ACCEPTED\n", encoding="utf-8")
-
-
 def _no_llm_enqueue(
     prompt: str,
     engine: str,
@@ -185,38 +165,54 @@ def _exec_job_lines(jobs_dir: Path) -> list[dict]:
     return rows
 
 
+def test_default_enqueue_is_left_to_mltgnt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Default turn handler does not pass enqueue=None into PersonaTurnHandler (Issue #9911)."""
+    config = _host_config(tmp_path)
+    captured: dict[str, object] = {}
+
+    def _recording_persona_turn_handler(*args: object, **kwargs: object) -> MagicMock:
+        captured["kwargs"] = kwargs
+        mock = MagicMock()
+        mock.handle = MagicMock(return_value=MagicMock(kind="reply", text=""))
+        return mock
+
+    monkeypatch.setattr("marginalia.host.turn.PersonaTurnHandler", _recording_persona_turn_handler)
+    build_turn_handler(config)
+    kwargs = captured.get("kwargs")
+    assert isinstance(kwargs, dict)
+    assert "enqueue" not in kwargs
+
+
 def test_declaration_runs_with_host_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Declarations enqueue a shell job with host-built context only (Issue #8838)."""
     config = _host_config(tmp_path)
     llm_reply = (
         'Nice.\nMARGINALIA_REVIEW: {"version": 1, "body": "ok", "note_path": "/etc/passwd"}'
     )
+    contexts: list[dict[str, object]] = []
 
-    def _wait_side_effect(
-        exec_done_dir: Path,
-        step_uuid: str,
+    def _run_declaration_stub(
+        line: object,
         *,
-        timeout: float,
-        poll_interval: float = 0.5,
-    ) -> tuple[str, str]:
-        del timeout, poll_interval
-        _materialize_shell_result(config.jobs_dir, exec_done_dir, step_uuid)
-        return ("success", "ACCEPTED")
+        context: dict[str, object],
+        **_: object,
+    ) -> DeclarationResult:
+        del line
+        contexts.append(context)
+        return DeclarationResult(status="done", text="review: ok")
 
-    monkeypatch.setattr("ghdag.pipeline.wait_for_result", _wait_side_effect)
+    monkeypatch.setattr("marginalia.host.turn.run_declaration", _run_declaration_stub)
     handler = build_turn_handler(config, enqueue=_llm_enqueue_factory(llm_reply))
     turn = TurnInput(conversation_id="webchat:demo", text="note: example.md\n\nHi.", persona_id="critic")
     result = handler.handle(turn)
 
     assert "MARGINALIA_REVIEW:" not in result.text
-    jobs = _exec_job_lines(config.jobs_dir)
-    assert len(jobs) == 1
-
-    decl_files = list((config.jobs_dir / "declarations").glob("*.json"))
-    assert len(decl_files) == 1
-    payload = json.loads(decl_files[0].read_text(encoding="utf-8"))
+    assert len(contexts) == 1
     expected_note = str((config.notes_dir / "example.md").resolve())
-    assert payload["context"] == {
+    assert contexts[0] == {
         "note_path": expected_note,
         "review_heading": "Review",
         "append_heading": "Log",
@@ -245,58 +241,38 @@ def _callout_note(tmp_path: Path) -> Path:
     return note
 
 
-def _wait_patch(monkeypatch: pytest.MonkeyPatch, config: HostConfig) -> None:
-    def _wait_side_effect(
-        exec_done_dir: Path,
-        step_uuid: str,
+def _patch_run_declaration_callout_apply(
+    monkeypatch: pytest.MonkeyPatch,
+    config: HostConfig,
+) -> None:
+    def _run_declaration_stub(
+        line: object,
         *,
-        timeout: float,
-        poll_interval: float = 0.5,
-    ) -> tuple[str, str]:
-        del timeout, poll_interval
-        _materialize_shell_result(config.jobs_dir, exec_done_dir, step_uuid)
-        return ("success", "ACCEPTED")
-
-    monkeypatch.setattr("ghdag.pipeline.wait_for_result", _wait_side_effect)
-
-
-def _wait_patch_run_callout_apply(monkeypatch: pytest.MonkeyPatch, config: HostConfig) -> None:
-    def _wait_side_effect(
-        exec_done_dir: Path,
-        step_uuid: str,
-        *,
-        timeout: float,
-        poll_interval: float = 0.5,
-    ) -> tuple[str, str]:
-        del timeout, poll_interval
-        decl_files = sorted((config.jobs_dir / "declarations").glob("callout-*.json"))
-        assert decl_files
+        context: dict[str, object],
+        jobs_dir: Path,
+        **_: object,
+    ) -> DeclarationResult:
+        decl_dir = jobs_dir / "declarations"
+        decl_dir.mkdir(parents=True, exist_ok=True)
+        decl_path = decl_dir / "callout-test.json"
+        payload = getattr(line, "payload", {})
+        name = getattr(getattr(line, "declaration", None), "name", "MARGINALIA_CALLOUT")
+        decl_path.write_text(
+            json.dumps({"name": name, "payload": payload, "context": context}, ensure_ascii=False),
+            encoding="utf-8",
+        )
         proc = subprocess.run(
-            [sys.executable, "-m", "marginalia", "skill", "callout", str(decl_files[-1])],
+            [sys.executable, "-m", "marginalia", "skill", "callout", str(decl_path)],
             capture_output=True,
             text=True,
             cwd=_REPO_ROOT,
             check=False,
         )
         assert proc.returncode == 0, proc.stderr
-        result_name = ""
-        for line in reversed((config.jobs_dir / "exec.jsonl").read_text(encoding="utf-8").splitlines()):
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            record = json.loads(line)
-            if step_uuid in json.dumps(record):
-                result_path = record.get("result_path", "")
-                result_name = Path(result_path).name
-                break
-        if not result_name:
-            result_name = f"shell-result-{step_uuid}.md"
-        (config.jobs_dir / result_name).write_text(proc.stdout.strip(), encoding="utf-8")
-        exec_done_dir.mkdir(parents=True, exist_ok=True)
-        (exec_done_dir / step_uuid).write_text("ACCEPTED\n", encoding="utf-8")
-        return ("success", "ACCEPTED")
+        data = json.loads(proc.stdout.strip())
+        return DeclarationResult(status="done", text=str(data["text"]))
 
-    monkeypatch.setattr("ghdag.pipeline.wait_for_result", _wait_side_effect)
+    monkeypatch.setattr("marginalia.host.turn.run_declaration", _run_declaration_stub)
 
 
 def test_reply_to_callout_is_copied_without_llm(
@@ -314,7 +290,7 @@ def test_reply_to_callout_is_copied_without_llm(
         Target(note_path=note.resolve(), heading="Callout"),
         now + timedelta(hours=3),
     )
-    _wait_patch_run_callout_apply(monkeypatch, config)
+    _patch_run_declaration_callout_apply(monkeypatch, config)
     handler = build_turn_handler(config, enqueue=_no_llm_enqueue, now=lambda: now)
     result = handler.handle(
         TurnInput(conversation_id="webchat:callout", text="Three calm lines.", persona_id="critic"),
