@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
 from mltgnt.agent.persona_turn import EnqueueFn, PersonaTurnConfig, PersonaTurnHandler
-from mltgnt.bridges.ghdag_bridge import enqueue_and_wait
 from mltgnt.interfaces.turn import TurnHandler, TurnInput, TurnResult
 from mltgnt.persona import load_persona
 from mltgnt.skill import discover, load
@@ -256,12 +256,14 @@ def build_turn_handler(
             return TurnResult(kind="reply", text=combined)
         return TurnResult(kind="reply", text=body)
 
-    inner = PersonaTurnHandler(
+    handler_class = (
+        PersonaTurnHandler if enqueue is None else partial(PersonaTurnHandler, enqueue=enqueue)
+    )
+    inner = handler_class(
         turn_config,
         resolve_persona=resolve_persona,
         extend_prompt=extend_prompt,
         postprocess=postprocess,
-        enqueue=enqueue or enqueue_and_wait,
     )
     return _CalloutAwareHandler(
         inner,

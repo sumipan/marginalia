@@ -107,10 +107,10 @@ def test_action_registers_after_question(tmp_path: Path) -> None:
         },
     )
 
-    ok, text = callout_action(job, handler=handler, config=config, now=lambda: _NOW)
+    result = callout_action(job, handler=handler, config=config, now=lambda: _NOW)
 
-    assert ok is True
-    assert text == "Summarize today in three lines."
+    assert result.outcome == "ok"
+    assert result.body == "Summarize today in three lines."
     assert len(handler.turns) == 1
     assert handler.turns[0].text == "Write one callout question."
     state = config.state_dir / "callout"
@@ -137,10 +137,11 @@ def test_action_rejects_note_outside_notes_dir(tmp_path: Path) -> None:
         },
     )
 
-    ok, message = callout_action(job, handler=handler, config=config, now=lambda: _NOW)
+    result = callout_action(job, handler=handler, config=config, now=lambda: _NOW)
 
-    assert ok is False
-    assert "job callout:" in message
+    assert result.outcome == "failed"
+    assert result.code == "ACTION_ARGS_INVALID"
+    assert result.detail is not None and "job callout:" in result.detail
     assert handler.turns == []
     state = config.state_dir / "callout"
     assert resolve(state, "webchat:callout", _NOW) is None

@@ -8,6 +8,7 @@ from pathlib import Path
 from mltgnt.interfaces.id_map import to_conversation_id
 from mltgnt.interfaces.turn import TurnHandler, TurnInput
 from mltgnt.scheduler.models import ScheduleJob
+from mltgnt.skill.outcome import Outcome
 
 from marginalia.exceptions import DuplicateSectionError
 from marginalia.host.config import HostConfig
@@ -64,12 +65,12 @@ def review_action(
     *,
     handler: TurnHandler,
     config: HostConfig,
-) -> tuple[bool, str]:
+) -> Outcome:
     """Run review turns for each pending note for job.action_args['persona']."""
     raw_persona = job.action_args.get("persona") if job.action_args else None
     persona = str(raw_persona).strip() if raw_persona is not None else ""
     if not persona:
-        return False, f"job {job.id}: persona is not set"
+        return Outcome.failed("ACTION_ARGS_INVALID", f"job {job.id}: persona is not set")
 
     lines: list[str] = []
     for note in pending_notes(config.notes_dir, config.review_heading, persona):
@@ -81,4 +82,4 @@ def review_action(
         )
         result = handler.handle(turn)
         lines.append(result.text)
-    return True, "\n".join(line for line in lines if line)
+    return Outcome.ok("\n".join(line for line in lines if line))
