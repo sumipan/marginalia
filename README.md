@@ -179,17 +179,13 @@ Relative paths resolve from the directory that contains the config file.
 Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml) (persona examples under
 `examples/minimal-host/agents/`).
 
-At startup the host changes into the directory that contains `host.yaml` and reads ghdag settings (such
-as the models file) from `.ghdag/` in that directory. See
+ghdag settings such as the models file are read from `.ghdag/` in the directory that contains
+`host.yaml` (the host changes into that directory at startup). See
 [`examples/minimal-host/.ghdag/config.yml`](examples/minimal-host/.ghdag/config.yml).
 
-Startup checks also validate ghdag settings. If legacy environment variables that ghdag no longer uses
-(for example **`GHDAG_LLM_MODELS`**) are set, every component reports the reason and exits with code **1**.
-
-To migrate from older configs: remove the `llm_models` key from `host.yaml`, place the same file as
-`.ghdag/models.yml` next to `host.yaml` (or set `models:` in `.ghdag/config.yml` to point at that file),
-and unset **`GHDAG_LLM_MODELS`** in your shell or process manager. Startup fails while `llm_models`
-remains in `host.yaml`.
+Migrating from `llm_models`: remove the `llm_models` line from `host.yaml`, then either put the same
+file at `.ghdag/models.yml` or point `models:` in `.ghdag/config.yml` at it. Also stop setting
+**`GHDAG_LLM_MODELS`**; `check` fails while it is set.
 
 ## Error Reference
 
