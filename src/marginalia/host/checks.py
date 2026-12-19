@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mltgnt.persona import PersonaValidationError, load_persona
-from mltgnt.skill import discover
-from mltgnt.skill.declarations import DeclarationError, check_declarations
+from ghdag import GhdagError
 
 from marginalia.host.config import HostConfig, load_host_config
-from marginalia.host.turn import CONTEXT_KEYS
+
+
+def _format_ghdag_error(exc: GhdagError) -> str:
+    cwd = Path.cwd()
+    hint = f" ({exc.hint})" if exc.hint else ""
+    return f"ghdag settings in {cwd}/.ghdag: {exc.code}: {exc.message}{hint}"
 
 
 def run_checks(config_path: Path) -> list[str]:
@@ -26,6 +29,17 @@ def run_checks(config_path: Path) -> list[str]:
     except ImportError:
         reasons.append("mltgnt is not installed")
 
+    if reasons:
+        return reasons
+
+    try:
+        from ghdag.llm import load_engine_models
+
+        load_engine_models()
+    except GhdagError as exc:
+        reasons.append(_format_ghdag_error(exc))
+        return reasons
+
     config: HostConfig | None = None
     try:
         config = load_host_config(config_path)
@@ -35,8 +49,11 @@ def run_checks(config_path: Path) -> list[str]:
     if config is None:
         return reasons
 
-    if not config.llm_models.is_file():
-        reasons.append(f"llm models file not found: {config.llm_models}")
+    from mltgnt.persona import PersonaValidationError, load_persona
+    from mltgnt.skill import discover
+    from mltgnt.skill.declarations import DeclarationError, check_declarations
+
+    from marginalia.host.turn import CONTEXT_KEYS
 
     persona_skill_names: set[str] = set()
     if config.agents_dir.is_dir():

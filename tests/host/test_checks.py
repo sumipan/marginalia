@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -13,10 +14,10 @@ import yaml
 
 pytest.importorskip("mltgnt")
 pytest.importorskip("ghdag")
+from ghdag.config.env import MOVED_ENV
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EXAMPLE_ROOT = _REPO_ROOT / "examples" / "minimal-host"
-_EXAMPLE_LLM_MODELS = _EXAMPLE_ROOT / "llm-models.yaml"
 _SKILLS_DIR = _REPO_ROOT / "skills"
 
 
@@ -25,7 +26,7 @@ def _example_host_config(tmp_path: Path, *, state_dir: Path | None = None) -> Pa
     assert isinstance(raw, dict)
     target_state = state_dir or (tmp_path / ".state")
     raw["state_dir"] = str(target_state)
-    for key in ("notes_dir", "agents_dir", "skills_dir", "schedule", "llm_models"):
+    for key in ("notes_dir", "agents_dir", "skills_dir", "schedule"):
         path = (_EXAMPLE_ROOT / raw[key]).resolve() if key != "skills_dir" else _SKILLS_DIR
         raw[key] = str(path)
     config_path = tmp_path / "host.yaml"
@@ -36,13 +37,13 @@ def _example_host_config(tmp_path: Path, *, state_dir: Path | None = None) -> Pa
 def _run_check(
     config_path: Path,
     *,
-    llm_models_env: str | None = str(_EXAMPLE_LLM_MODELS),
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = {**os.environ}
-    if llm_models_env is None:
-        env.pop("GHDAG_LLM_MODELS", None)
-    else:
-        env["GHDAG_LLM_MODELS"] = llm_models_env
+    for name in MOVED_ENV:
+        env.pop(name, None)
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         [sys.executable, "-m", "marginalia.host", "--config", str(config_path), "check"],
         cwd=_REPO_ROOT,
@@ -53,12 +54,78 @@ def _run_check(
     )
 
 
+def _copy_example_host(tmp_path: Path) -> Path:
+    shutil.copytree(
+        _EXAMPLE_ROOT,
+        tmp_path,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".state"),
+    )
+    config_path = tmp_path / "host.yaml"
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert isinstance(raw, dict)
+    raw["skills_dir"] = str(_SKILLS_DIR)
+    raw["state_dir"] = str(tmp_path / ".state")
+    config_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return config_path
+
+
 def test_check_passes_on_example_config(tmp_path: Path) -> None:
     """Example host.yaml passes check with state_dir redirected to tmp_path (Issue #8838)."""
     config_path = _example_host_config(tmp_path)
     completed = _run_check(config_path)
     assert completed.returncode == 0, completed.stderr
     assert not (_EXAMPLE_ROOT / ".state").exists()
+
+
+def test_check_passes_with_example_ghdag_settings(tmp_path: Path) -> None:
+    """Example tree with .ghdag settings passes check from repository root (Issue #10442)."""
+    config_path = _copy_example_host(tmp_path)
+    completed = _run_check(config_path)
+    assert completed.returncode == 0, completed.stderr
+    assert not (_EXAMPLE_ROOT / ".state").exists()
+
+
+def test_check_reports_moved_env_without_traceback(tmp_path: Path) -> None:
+    """Moved env vars fail check without a traceback on stderr (Issue #10442)."""
+    config_path = _example_host_config(tmp_path)
+    completed = _run_check(
+        config_path,
+        extra_env={"GHDAG_LLM_MODELS": str(tmp_path / "models.yml")},
+    )
+    assert completed.returncode == 1
+    stderr = completed.stderr
+    assert "Traceback" not in stderr
+    assert "ENV_MOVED" in stderr
+    assert "GHDAG_LLM_MODELS" in stderr
+    assert ".ghdag/models.yml" in stderr
+
+
+def test_check_rejects_removed_llm_models_key(tmp_path: Path) -> None:
+    """Removed llm_models key fails check with migration guidance (Issue #10442)."""
+    config_path = _example_host_config(tmp_path)
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert isinstance(raw, dict)
+    raw["llm_models"] = "llm-models.yaml"
+    config_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    completed = _run_check(config_path)
+    assert completed.returncode == 1
+    stderr = completed.stderr
+    assert "'llm_models' was removed" in stderr
+    assert ".ghdag/models.yml" in stderr
+
+
+def test_check_reads_ghdag_settings_next_to_host_yaml(tmp_path: Path) -> None:
+    """Check loads .ghdag settings from the host.yaml directory (Issue #10442)."""
+    config_path = _example_host_config(tmp_path)
+    ghdag_dir = tmp_path / ".ghdag"
+    ghdag_dir.mkdir()
+    (ghdag_dir / "config.yml").write_text("no_such_key: 1\n", encoding="utf-8")
+    completed = _run_check(config_path)
+    assert completed.returncode == 1
+    stderr = completed.stderr
+    assert "Traceback" not in stderr
+    assert "PROJECT_CONFIG_UNKNOWN_KEY" in stderr
 
 
 @pytest.mark.parametrize(
@@ -138,59 +205,3 @@ def test_check_fails_with_reasons(tmp_path: Path, setup_name: str, needle: str) 
     completed = _run_check(config_path)
     assert completed.returncode == 1
     assert needle in completed.stderr
-
-
-def test_check_rejects_conflicting_llm_models_env(tmp_path: Path) -> None:
-    """Conflicting GHDAG_LLM_MODELS fails check with both paths on stderr (Issue #9912)."""
-    config_path = _example_host_config(tmp_path)
-    other = tmp_path / "other-llm-models.yaml"
-    other.write_text("models: []\n", encoding="utf-8")
-    completed = _run_check(config_path, llm_models_env=str(other))
-    assert completed.returncode == 1
-    stderr = completed.stderr
-    assert "GHDAG_LLM_MODELS" in stderr
-    assert str(other) in stderr
-    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    assert isinstance(raw, dict)
-    assert str(raw["llm_models"]) in stderr
-
-
-@pytest.mark.parametrize(
-    "llm_models_env",
-    [
-        pytest.param(None, id="unset"),
-        pytest.param("", id="empty"),
-        pytest.param(
-            str(_EXAMPLE_LLM_MODELS.relative_to(_REPO_ROOT)),
-            id="relative_same_file",
-        ),
-    ],
-)
-def test_check_accepts_unset_or_same_llm_models_env(
-    tmp_path: Path,
-    llm_models_env: str | None,
-) -> None:
-    """Unset, empty, or same-file GHDAG_LLM_MODELS passes check (Issue #9912)."""
-    config_path = _example_host_config(tmp_path)
-    completed = _run_check(config_path, llm_models_env=llm_models_env)
-    assert completed.returncode == 0, completed.stderr
-
-
-def test_startup_exports_llm_models_from_config(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Check sets GHDAG_LLM_MODELS to host.yaml llm_models absolute path (Issue #9912)."""
-    from marginalia.host.__main__ import main
-
-    config_path = _example_host_config(tmp_path)
-    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    assert isinstance(raw, dict)
-    expected = str(raw["llm_models"])
-    relative = str(Path(expected).relative_to(_REPO_ROOT))
-    monkeypatch.chdir(_REPO_ROOT)
-    monkeypatch.setenv("GHDAG_LLM_MODELS", relative)
-
-    main(["--config", str(config_path), "check"])
-
-    assert os.environ["GHDAG_LLM_MODELS"] == expected

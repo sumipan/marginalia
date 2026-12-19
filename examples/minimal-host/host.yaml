@@ -3,7 +3,6 @@ notes_dir: notes
 agents_dir: agents
 skills_dir: ../../skills
 schedule: schedule.yaml
-llm_models: llm-models.yaml
 review_heading: Review
 append_heading: Log
 observe_heading: Observations

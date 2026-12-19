@@ -63,12 +63,13 @@ Bundled skills and their declaration names (payload and `context` shapes: [Skill
 - `agents_dir`
 - `skills_dir`
 - `schedule`
-- `llm_models`
 - `review_heading`
 - `append_heading`
 - `observe_heading`
 - `webchat_persona`
 - `webchat_port`
+
+ghdag settings such as the models file are read from `.ghdag/` in the directory that contains `host.yaml`; the host changes into that directory at startup.
 
 ## Errors
 
