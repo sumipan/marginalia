@@ -13,7 +13,6 @@ _REQUIRED_KEYS = (
     "agents_dir",
     "skills_dir",
     "schedule",
-    "llm_models",
     "review_heading",
     "append_heading",
     "observe_heading",
@@ -23,6 +22,11 @@ _REQUIRED_KEYS = (
 
 _ALLOWED_KEYS = frozenset(_REQUIRED_KEYS)
 
+_LLM_MODELS_REMOVED = (
+    "'llm_models' was removed; put the same file at .ghdag/models.yml next to "
+    "host.yaml (or point models in .ghdag/config.yml at it)"
+)
+
 
 @dataclass(frozen=True)
 class HostConfig:
@@ -31,7 +35,6 @@ class HostConfig:
     agents_dir: Path
     skills_dir: Path
     schedule: Path
-    llm_models: Path
     review_heading: str
     observe_heading: str
     webchat_persona: str
@@ -79,9 +82,11 @@ def load_host_config(path: Path) -> HostConfig:
         raise TypeError("host.yaml must be a mapping at the top level")
 
     reasons: list[str] = []
-    unknown = sorted(k for k in raw_loaded if k not in _ALLOWED_KEYS)
+    unknown = sorted(k for k in raw_loaded if k not in _ALLOWED_KEYS and k != "llm_models")
     for key in unknown:
         reasons.append(f"unknown key {key!r}")
+    if "llm_models" in raw_loaded:
+        reasons.append(_LLM_MODELS_REMOVED)
 
     missing = [k for k in _REQUIRED_KEYS if k not in raw_loaded]
     for key in missing:
@@ -104,7 +109,6 @@ def load_host_config(path: Path) -> HostConfig:
     agents_dir = _path_field("agents_dir")
     skills_dir = _path_field("skills_dir")
     schedule = _path_field("schedule")
-    llm_models = _path_field("llm_models")
 
     review_heading = raw_loaded["review_heading"]
     if not isinstance(review_heading, str) or not review_heading.strip():
@@ -134,7 +138,6 @@ def load_host_config(path: Path) -> HostConfig:
     assert agents_dir is not None
     assert skills_dir is not None
     assert schedule is not None
-    assert llm_models is not None
 
     return HostConfig(
         state_dir=state_dir,
@@ -142,7 +145,6 @@ def load_host_config(path: Path) -> HostConfig:
         agents_dir=agents_dir,
         skills_dir=skills_dir,
         schedule=schedule,
-        llm_models=llm_models,
         review_heading=review_heading.strip(),
         append_heading=append_heading.strip(),
         observe_heading=observe_heading.strip(),

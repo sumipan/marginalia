@@ -46,7 +46,6 @@ def _host_config(tmp_path: Path) -> HostConfig:
         agents_dir=agents,
         skills_dir=_SKILLS_DIR,
         schedule=tmp_path / "schedule.yaml",
-        llm_models=tmp_path / "llm-models.yaml",
         review_heading="Review",
         observe_heading="Observations",
         webchat_persona="critic",

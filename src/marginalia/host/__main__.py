@@ -8,12 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from marginalia.host.callout_action import callout_action
-from marginalia.host.checks import run_checks
 from marginalia.host.config import HostConfig, load_host_config
-from marginalia.host.nightly import review_action
-from marginalia.host.turn import build_turn_handler
-from marginalia.host.watch import observe_action
 
 _HELP_EPILOG = """\
 Components (start each in its own process):
@@ -23,7 +18,7 @@ Components (start each in its own process):
   3. python -m marginalia.host --config <host.yaml> scheduler
 
 The example config writes runtime state under examples/minimal-host/.state/.
-The model map file is set by llm_models in host.yaml.
+ghdag settings (for example the models file) are read from .ghdag/ next to host.yaml.
 """
 
 
@@ -31,18 +26,6 @@ def _fail(reasons: list[str]) -> None:
     for line in reasons:
         print(line, file=sys.stderr)
     raise SystemExit(1)
-
-
-def _apply_llm_models_env(config: HostConfig) -> None:
-    exported = os.environ.get("GHDAG_LLM_MODELS")
-    if exported and Path(exported).resolve() != config.llm_models.resolve():
-        _fail(
-            [
-                f"GHDAG_LLM_MODELS ({exported}) differs from llm_models in host.yaml ({config.llm_models})",
-                "Set llm_models in host.yaml and unset GHDAG_LLM_MODELS",
-            ]
-        )
-    os.environ["GHDAG_LLM_MODELS"] = str(config.llm_models)
 
 
 def _run_runner(config: HostConfig) -> None:
@@ -58,6 +41,8 @@ def _run_webchat(config: HostConfig) -> None:
     from mltgnt.media.webchat.app import create_app, serve
     from mltgnt.media.webchat.client import WebChatClient
     from mltgnt.media.webchat.config import WebChatMediaConfig
+
+    from marginalia.host.turn import build_turn_handler
 
     root = config.webchat_dir
     media_config = WebChatMediaConfig(
@@ -85,6 +70,11 @@ def _run_webchat(config: HostConfig) -> None:
 
 def _run_scheduler(config: HostConfig) -> None:
     from mltgnt.scheduler import PersonaScheduler
+
+    from marginalia.host.callout_action import callout_action
+    from marginalia.host.nightly import review_action
+    from marginalia.host.turn import build_turn_handler
+    from marginalia.host.watch import observe_action
 
     handler = build_turn_handler(config)
     state_dir = config.schedule_state_dir
@@ -129,12 +119,19 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    reasons = run_checks(args.config)
+    config_path = args.config.resolve()
+    if not config_path.is_file():
+        _fail([f"config file not found: {config_path}"])
+
+    os.chdir(config_path.parent)
+
+    from marginalia.host.checks import run_checks
+
+    reasons = run_checks(config_path)
     if reasons:
         _fail(reasons)
 
-    config = load_host_config(args.config)
-    _apply_llm_models_env(config)
+    config = load_host_config(config_path)
 
     if args.component == "check":
         return
