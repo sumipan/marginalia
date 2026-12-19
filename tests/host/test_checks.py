@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 import yaml
-from ghdag.config.env import MOVED_ENV
 
 pytest.importorskip("mltgnt")
 pytest.importorskip("ghdag")
+from ghdag.config.env import MOVED_ENV
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EXAMPLE_ROOT = _REPO_ROOT / "examples" / "minimal-host"
