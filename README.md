@@ -170,7 +170,6 @@ Relative paths resolve from the directory that contains the config file.
 | `agents_dir` | Persona markdown files (for example `critic.md`) |
 | `skills_dir` | Skill directories with `SKILL.md` |
 | `schedule` | Scheduler YAML |
-| `llm_models` | Model map file for LLM calls |
 | `review_heading` | Writable section for reviews |
 | `append_heading` | Writable section for append skill |
 | `observe_heading` | Writable section for observations |
@@ -180,8 +179,17 @@ Relative paths resolve from the directory that contains the config file.
 Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml) (persona examples under
 `examples/minimal-host/agents/`).
 
-Environment variable: **`GHDAG_LLM_MODELS`** — when unset, the host sets it to the `llm_models` path
-from config before starting runner, webchat, or scheduler.
+At startup the host changes into the directory that contains `host.yaml` and reads ghdag settings (such
+as the models file) from `.ghdag/` in that directory. See
+[`examples/minimal-host/.ghdag/config.yml`](examples/minimal-host/.ghdag/config.yml).
+
+Startup checks also validate ghdag settings. If legacy environment variables that ghdag no longer uses
+(for example **`GHDAG_LLM_MODELS`**) are set, every component reports the reason and exits with code **1**.
+
+To migrate from older configs: remove the `llm_models` key from `host.yaml`, place the same file as
+`.ghdag/models.yml` next to `host.yaml` (or set `models:` in `.ghdag/config.yml` to point at that file),
+and unset **`GHDAG_LLM_MODELS`** in your shell or process manager. Startup fails while `llm_models`
+remains in `host.yaml`.
 
 ## Error Reference
 
