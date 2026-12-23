@@ -20,12 +20,12 @@ Requires Python 3.14 or newer.
 pip install "marginalia @ git+https://github.com/sumipan/marginalia@v0.2.0"
 ```
 
-To run the minimal host example, install the `host` extra (`mltgnt[webchat]>=0.151.0`). `mltgnt` is not
+To run the minimal host example, install the `host` extra (`mltgnt[webchat]>=0.155.1`). `mltgnt` is not
 on PyPI; install it from a release tag on GitHub before installing marginalia with `host`. The
 `runner` component shells out to the `ghdag` command (see [Configuration](#configuration)).
 
 ```bash
-pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt@v0.151.0"
+pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt@v0.155.1"
 pip install "marginalia[host] @ git+https://github.com/sumipan/marginalia@v0.2.0"
 ```
 
