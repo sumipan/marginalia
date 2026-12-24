@@ -199,6 +199,10 @@ file at `.ghdag/models.yml` or point `models:` in `.ghdag/config.yml` at it. Als
 - A system that assembles or generates the human-authored body of a note.
 - A scoring or grading system for notes.
 
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT License — SPDX identifier `MIT`. See [LICENSE](LICENSE) for the full text.
