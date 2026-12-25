@@ -62,7 +62,7 @@ python -m marginalia skill append input.json
 - **Writable section**: a heading and its body that marginalia may edit; everything else is left untouched.
 - **Section spec**: names a section as a heading name plus `level` (default `2`, so `"Log"` is `## Log`),
   or as an ATX prefix such as `"### Log"` that fixes the level.
-- **Declaration line**: a line in a note or job, such as `MARGINALIA_APPEND`, that names a skill to run.
+- **Declaration line**: a `MARGINALIA_<NAME>: {json payload}` line (for example `MARGINALIA_APPEND`) that a persona writes at the end of its reply. The host strips it from the reply and runs the matching skill with that JSON payload.
 - **Skill**: a `skills/<name>/SKILL.md` that reads one JSON input and edits only its writable section.
 - **Persona**: a named agent, defined by a Markdown file in `agents_dir`, that writes reviews and chat replies.
 
