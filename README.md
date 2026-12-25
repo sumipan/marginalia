@@ -1,16 +1,15 @@
 # marginalia
 
 Library for adding annotations in the margins of human-written notes without changing the body text
-outside the sections you designate.
+outside the sections you designate. It provides section-scoped Markdown editing, an edit guard,
+packaged skills, and an optional minimal host (runner, webchat, scheduler).
 
 ## Status
 
 ![Status](https://img.shields.io/badge/status-pre--1.0-orange)
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
+![Version](https://img.shields.io/github/v/tag/sumipan/marginalia)
 
-This project is **pre-1.0** at version **0.2.0**. It provides section-scoped Markdown editing, edit
-guards, packaged skills invoked via declaration lines, and an optional minimal host (runner, webchat,
-scheduler).
+Pre-1.0. The Version badge shows the latest tag.
 
 ## What marginalia is not
 
@@ -19,35 +18,53 @@ scheduler).
 
 ## Installation
 
-Requires Python 3.14 or newer.
+Requires Python 3.14 or newer. `<tag>` is a release tag from the [releases page](https://github.com/sumipan/marginalia/releases).
 
 ```bash
-pip install "marginalia @ git+https://github.com/sumipan/marginalia@v0.2.0"
-```
-
-To run the minimal host example, install the `host` extra (`mltgnt[webchat]>=0.155.1`). `mltgnt` is not
-on PyPI; install it from a release tag on GitHub before installing marginalia with `host`. The
-`runner` component shells out to the `ghdag` command (see [Configuration](#configuration)).
-
-```bash
+pip install "marginalia @ git+https://github.com/sumipan/marginalia@<tag>"
+# host extra: mltgnt[webchat]>=0.155.1 (mltgnt is not on PyPI)
 pip install "mltgnt[webchat] @ git+https://github.com/sumipan/mltgnt@v0.155.1"
-pip install "marginalia[host] @ git+https://github.com/sumipan/marginalia@v0.2.0"
+pip install "marginalia[host] @ git+https://github.com/sumipan/marginalia@<tag>"
 ```
+
+`skills/` and `examples/` are not part of the installed package; get them with `git clone https://github.com/sumipan/marginalia`.
+The `runner` component shells out to `ghdag` (see [Configuration](#configuration)).
 
 ## Quick Start
 
-Append to a writable section, then confirm nothing outside that section changed:
-
 ```python
 from marginalia import append_to_section, check_edit
-
 before = "# Day\n## Log\n- morning coffee\n"
 after = append_to_section(before, "Log", "- afternoon walk\n")
 assert check_edit(before, after, ["Log"]) == []
 ```
 
-Section specs are either a heading name plus `level` (default `2`, so `"Log"` means `## Log`) or an ATX
-prefix in the string (for example `"### Log"` fixes the level by hash count).
+```bash
+git init
+printf '# Day\n## Log\n- morning coffee\n' > note.md && git add note.md
+git -c user.name=demo -c user.email=demo@example.com commit -m init
+printf -- '- afternoon walk\n' >> note.md
+python -m marginalia guard --base HEAD --section Log note.md
+```
+
+```python
+import json, pathlib
+ctx = {"note_path": str(pathlib.Path("note.md").resolve()), "append_heading": "Log"}
+pathlib.Path("input.json").write_text(json.dumps({"name": "MARGINALIA_APPEND", "payload": {"version": 1, "entries": [{"time": "", "text": "evening tea"}]}, "context": ctx}))
+```
+
+```bash
+python -m marginalia skill append input.json
+```
+
+## Concepts
+
+- **Writable section**: a heading and its body that marginalia may edit; everything else is left untouched.
+- **Section spec**: names a section as a heading name plus `level` (default `2`, so `"Log"` is `## Log`),
+  or as an ATX prefix such as `"### Log"` that fixes the level.
+- **Declaration line**: a line in a note or job, such as `MARGINALIA_APPEND`, that names a skill to run.
+- **Skill**: a `skills/<name>/SKILL.md` that reads one JSON input and edits only its writable section.
+- **Persona**: a named agent, defined by a Markdown file in `agents_dir`, that writes reviews and chat replies.
 
 ## Public API
 
