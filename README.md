@@ -9,7 +9,7 @@ packaged skills, and an optional minimal host (runner, webchat, scheduler).
 ![Status](https://img.shields.io/badge/status-pre--1.0-orange)
 ![Version](https://img.shields.io/github/v/tag/sumipan/marginalia)
 
-Pre-1.0. The Version badge shows the latest tag.
+The Version badge shows the latest tag. See [Versioning](#versioning).
 
 ## What marginalia is not
 
@@ -90,8 +90,8 @@ python -m marginalia.host --config <host.yaml> <component>
 ```
 
 - `guard`: compares each `<path>` with its text at `<rev>` (`git show`) and reports edits outside the `--section` specs. `--level` is the default heading level (default `2`). On violations, stdout is JSON `[{"path", "kind", "line", "text"}, ...]`.
-- `skill`: reads JSON from `<input_path>` and runs the skill `<name>`. Prints `{"text", "artifacts"}` to stdout. For names and input, see [Skills](#skills).
-- `marginalia.host`: `<component>` is one of `runner`, `webchat`, `scheduler`, `check`. `check` runs startup validation and exits. The host needs `ghdag` and `mltgnt`.
+- `skill`: reads JSON from `<input_path>` and runs the skill `<name>`. Prints `{"text", "artifacts"}` to stdout. Exit 0 does not always mean the note was updated; read `text`. For names and input, see [Skills](#skills).
+- `marginalia.host`: `<component>` is one of `runner`, `webchat`, `scheduler`, `check`. `check` runs startup validation and exits. Every component exits 1 when startup checks fail. The host needs `ghdag` and `mltgnt`.
 
 | Command | Exit | Case |
 |---|---|---|
@@ -125,14 +125,12 @@ Each skill reads one JSON object with these fields:
 | `callout` | `MARGINALIA_CALLOUT` | `{"text": "<question>", "at": "<ISO timestamp>"}` | `note_path`, `callout_heading` |
 
 - Optional keys: `review_parent`, `ghostwrite_parent`, `observe_parent`, `append_parent`, `callout_parent`. A parent must name a shallower section than the target heading.
-- `note_path` and `notes_dir` must be absolute paths; a relative path exits with 2.
-- A bad `payload` exits with 0 and reports the reason in `text`. Bad `context` exits with 2 (see [CLI Reference](#cli-reference)).
+- `note_path` and `notes_dir` must be absolute paths. For exit codes, see [CLI Reference](#cli-reference).
 - `ghostwrite` needs a host that supplies `notes_dir` and `ghostwrite_heading`. The minimal host does not, so the skill does not work there.
 
 ## Configuration
 
-Minimal host settings live in `host.yaml`. All keys below are **required**; unknown keys are rejected.
-Relative paths resolve from the directory that contains the config file.
+Minimal host settings live in `host.yaml`. All keys below are **required**; unknown keys are rejected. Relative paths resolve from the directory that contains the config file.
 
 | Key | Purpose |
 |---|---|
@@ -147,12 +145,22 @@ Relative paths resolve from the directory that contains the config file.
 | `webchat_persona` | Persona stem for webchat |
 | `webchat_port` | TCP port for webchat |
 
-Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml) (persona examples under
-`examples/minimal-host/agents/`).
+Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml). Run it (install the `host` extra first, see [Installation](#installation)):
+```bash
+git clone https://github.com/sumipan/marginalia && cd marginalia
+python -m marginalia.host --config examples/minimal-host/host.yaml check
+python -m marginalia.host --config examples/minimal-host/host.yaml runner     # process 1
+python -m marginalia.host --config examples/minimal-host/host.yaml webchat    # process 2
+python -m marginalia.host --config examples/minimal-host/host.yaml scheduler  # process 3
+```
 
-ghdag settings such as the models file are read from `.ghdag/` in the directory that contains
-`host.yaml` (the host changes into that directory at startup). See
-[`examples/minimal-host/.ghdag/config.yml`](examples/minimal-host/.ghdag/config.yml).
+- `check`: startup validation (`host/checks.py`), then exit.
+- `runner`: runs `ghdag run <state_dir>/jobs/exec.jsonl` through `os.execvp`.
+- `webchat`: serves on `127.0.0.1:<webchat_port>`.
+- `scheduler`: runs the `review`, `observe`, and `callout` actions from `schedule`.
+- State: `jobs/`, `webchat/`, `schedule/`, `observe/` under `state_dir` (the example: `examples/minimal-host/.state/`).
+
+ghdag settings such as the models file are read from `.ghdag/` in the directory that contains `host.yaml` (the host changes into it at startup); see [`config.yml`](examples/minimal-host/.ghdag/config.yml).
 
 ## Error Reference
 
@@ -161,6 +169,15 @@ ghdag settings such as the models file are read from `.ghdag/` in the directory 
 | `MarginaliaError` | `Exception` | Base type for marginalia errors |
 | `DuplicateSectionError` | `MarginaliaError` | A section heading appears more than once. Raised by `find_section`, `append_to_section`, `replace_section`, and `check_edit` |
 | `ValueError` | `Exception` | `level` outside 1 to 6, an empty heading, or a `parent` that is not shallower than the heading. Raised by the public functions |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `check` exits 1: `'llm_models' was removed; put the same file at .ghdag/models.yml next to host.yaml (or point models in .ghdag/config.yml at it)` | Delete the `llm_models` key from `host.yaml` and point `models:` in `.ghdag/config.yml` at the file |
+| `check` exits 1: `ghdag settings in <dir>/.ghdag: ENV_MOVED: environment variables moved: GHDAG_LLM_MODELS -> .ghdag/models.yml ...` | Unset `GHDAG_LLM_MODELS` |
+| `check` exits 1: `unknown key '<name>'` | Delete the key; the allowed keys are in [Configuration](#configuration) |
+| `skill` exits 2: `note_path must be an absolute path` | Pass an absolute `note_path` |
 
 ## Architecture
 
@@ -175,12 +192,14 @@ Layout under `src/marginalia/`:
 | `guard.py` | Writable-scope diff and `Violation` reporting |
 | `observe.py` | Settling, digest, and ack state for observation (no LLM) |
 | `callout.py` | Callout target resolution and completion state |
+| `skills/__init__.py` | Skill package marker |
 | `skills/_io.py` | Shared JSON input, parent checks, atomic note writes |
 | `skills/review.py` | Apply `MARGINALIA_REVIEW` |
 | `skills/ghostwrite.py` | Apply `MARGINALIA_GHOSTWRITE` |
 | `skills/observe.py` | Apply `MARGINALIA_OBSERVE` |
 | `skills/append.py` | Apply `MARGINALIA_APPEND` |
 | `skills/callout.py` | Apply `MARGINALIA_CALLOUT` |
+| `host/__init__.py` | Host package marker |
 | `host/__main__.py` | Host CLI (`runner`, `webchat`, `scheduler`, `check`) |
 | `host/config.py` | Load and validate `host.yaml` |
 | `host/checks.py` | Preflight imports, paths, personas, and skill declarations |
@@ -192,6 +211,10 @@ Layout under `src/marginalia/`:
 
 Dependency direction: `sections` / `exceptions` are foundational; `guard` and skills build on
 `sections`; the host imports skills and core helpers but is not imported by them.
+
+## Versioning
+
+Pre-1.0: minor versions may change the public API. Changes are listed in [CHANGELOG.md](CHANGELOG.md); the test policy is in [TESTING.md](TESTING.md).
 
 ## Security
 
