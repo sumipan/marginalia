@@ -12,6 +12,11 @@ This project is **pre-1.0** at version **0.2.0**. It provides section-scoped Mar
 guards, packaged skills invoked via declaration lines, and an optional minimal host (runner, webchat,
 scheduler).
 
+## What marginalia is not
+
+- A system that assembles or generates the human-authored body of a note.
+- A scoring or grading system for notes.
+
 ## Installation
 
 Requires Python 3.14 or newer.
@@ -114,8 +119,6 @@ Each skill reads one JSON object from the path passed on the CLI:
 | `payload` | Skill-specific body; always includes `"version": 1` |
 | `context` | Host-provided strings (absolute paths where noted); optional `<skill>_parent` keys |
 
-Success stdout: `{"text": "<summary>", "artifacts": []}`. Malformed input or context exits **2**.
-
 | Skill | Declaration | Payload (`version: 1`) | Required `context` keys | Optional `context` |
 |---|---|---|---|---|
 | `review` | `MARGINALIA_REVIEW` | `{"body": "<markdown without subheadings>"}` | `note_path`, `review_heading`, `persona_name` | `review_parent` |
@@ -126,6 +129,38 @@ Success stdout: `{"text": "<summary>", "artifacts": []}`. Malformed input or con
 
 `needs` in each `skills/<name>/SKILL.md` matches the required `context` keys above. Parent keys must
 name a shallower section than the skill’s target heading.
+
+## Configuration
+
+Minimal host settings live in `host.yaml`. All keys below are **required**; unknown keys are rejected.
+Relative paths resolve from the directory that contains the config file.
+
+| Key | Purpose |
+|---|---|
+| `state_dir` | Runtime state (jobs, webchat, schedule, observe) |
+| `notes_dir` | Human-authored note files |
+| `agents_dir` | Persona markdown files (for example `critic.md`) |
+| `skills_dir` | Skill directories with `SKILL.md` |
+| `schedule` | Scheduler YAML |
+| `review_heading` | Writable section for reviews |
+| `append_heading` | Writable section for append skill |
+| `observe_heading` | Writable section for observations |
+| `webchat_persona` | Persona stem for webchat |
+| `webchat_port` | TCP port for webchat |
+
+Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml) (persona examples under
+`examples/minimal-host/agents/`).
+
+ghdag settings such as the models file are read from `.ghdag/` in the directory that contains
+`host.yaml` (the host changes into that directory at startup). See
+[`examples/minimal-host/.ghdag/config.yml`](examples/minimal-host/.ghdag/config.yml).
+
+## Error Reference
+
+| Exception | Base class | When raised |
+|---|---|---|
+| `MarginaliaError` | `Exception` | Base type for library errors |
+| `DuplicateSectionError` | `MarginaliaError` | More than one matching writable section heading |
 
 ## Architecture
 
@@ -157,47 +192,6 @@ Layout under `src/marginalia/`:
 
 Dependency direction: `sections` / `exceptions` are foundational; `guard` and skills build on
 `sections`; the host imports skills and core helpers but is not imported by them.
-
-## Configuration
-
-Minimal host settings live in `host.yaml`. All keys below are **required**; unknown keys are rejected.
-Relative paths resolve from the directory that contains the config file.
-
-| Key | Purpose |
-|---|---|
-| `state_dir` | Runtime state (jobs, webchat, schedule, observe) |
-| `notes_dir` | Human-authored note files |
-| `agents_dir` | Persona markdown files (for example `critic.md`) |
-| `skills_dir` | Skill directories with `SKILL.md` |
-| `schedule` | Scheduler YAML |
-| `review_heading` | Writable section for reviews |
-| `append_heading` | Writable section for append skill |
-| `observe_heading` | Writable section for observations |
-| `webchat_persona` | Persona stem for webchat |
-| `webchat_port` | TCP port for webchat |
-
-Example: [`examples/minimal-host/host.yaml`](examples/minimal-host/host.yaml) (persona examples under
-`examples/minimal-host/agents/`).
-
-ghdag settings such as the models file are read from `.ghdag/` in the directory that contains
-`host.yaml` (the host changes into that directory at startup). See
-[`examples/minimal-host/.ghdag/config.yml`](examples/minimal-host/.ghdag/config.yml).
-
-Migrating from `llm_models`: remove the `llm_models` line from `host.yaml`, then either put the same
-file at `.ghdag/models.yml` or point `models:` in `.ghdag/config.yml` at it. Also stop setting
-**`GHDAG_LLM_MODELS`**; `check` fails while it is set.
-
-## Error Reference
-
-| Exception | Base class | When raised |
-|---|---|---|
-| `MarginaliaError` | `Exception` | Base type for library errors |
-| `DuplicateSectionError` | `MarginaliaError` | More than one matching writable section heading |
-
-## What marginalia is not
-
-- A system that assembles or generates the human-authored body of a note.
-- A scoring or grading system for notes.
 
 ## Security
 

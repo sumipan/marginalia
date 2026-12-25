@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - The `host` extra now requires `mltgnt[webchat]>=0.155.1`.
+- Migrating from `llm_models`: remove the `llm_models` line from `host.yaml`, then either put the same
+  file at `.ghdag/models.yml` or point `models:` in `.ghdag/config.yml` at it. Also stop setting
+  `GHDAG_LLM_MODELS`; `check` fails while it is set.
 
 ## [0.2.0] - 2026-12-06
 
