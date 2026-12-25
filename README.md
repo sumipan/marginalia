@@ -68,84 +68,66 @@ python -m marginalia skill append input.json
 
 ## Public API
 
-Symbols exported from `marginalia` (`marginalia.__all__`):
+Names in `marginalia.__all__`. For section specs, `level`, and `parent`, see [Concepts](#concepts). For exceptions, see [Error Reference](#error-reference).
 
-| Name | Kind | Contract |
-|---|---|---|
-| `MarginaliaError` | exception | Base exception type for marginalia |
-| `DuplicateSectionError` | exception | Subclass of `MarginaliaError`; same section heading appears more than once |
-| `Violation` | dataclass | `kind` is `removed`, `changed`, or `inserted`; `line` (1-based); `text` |
-| `__version__` | `str` | Installed distribution version, or `"unknown"` without package metadata |
-| `find_section` | function | `find_section(text, heading, *, level=2) -> tuple[int, int] \| None` — 0-based half-open body line indices |
-| `append_to_section` | function | `append_to_section(text, heading, content, *, level=2, parent=None) -> str` — appends inside the section body; creates the section (optionally under `parent`) when missing |
-| `replace_section` | function | `replace_section(text, heading, content, *, level=2, parent=None) -> str` — replaces the section body; delegates to append when the section is missing |
-| `check_edit` | function | `check_edit(before, after, writable, *, level=2) -> list[Violation]` — lists edits outside writable section bodies |
-
-`parent` must name a shallower section; edits apply only inside that parent when the target heading is
-created or updated.
+| Name | Signature or meaning |
+|---|---|
+| `DuplicateSectionError` | Exception class |
+| `MarginaliaError` | Exception class |
+| `Violation` | Dataclass: `kind` (`removed`, `changed`, or `inserted`), `line` (1-based), `text` |
+| `__version__` | `str`: installed distribution version, or `"unknown"` without package metadata |
+| `append_to_section` | `append_to_section(text, heading, content, *, level=2, parent=None) -> str`. Appends to the section body; creates the section when missing |
+| `check_edit` | `check_edit(before, after, writable, *, level=2) -> list[Violation]`. Lists edits outside the writable section bodies |
+| `find_section` | `find_section(text, heading, *, level=2) -> tuple[int, int] \| None`. 0-based half-open body line indices |
+| `replace_section` | `replace_section(text, heading, content, *, level=2, parent=None) -> str`. Replaces the section body; appends when the section is missing |
 
 ## CLI Reference
 
-### `python -m marginalia guard`
-
 ```
-python -m marginalia guard --base <rev> --section <spec> [--section ...] [--level N] <path>...
-```
-
-- `--base` — Git revision to read the before text (`git show`).
-- `--section` — Writable section spec (repeatable); same rules as the Python API.
-- `--level` — Default ATX level when a spec has no `#` prefix (default `2`).
-- `paths` — Repository-relative paths (at least one).
-
-Exit codes: **0** — no violations; **1** — violations (stdout is JSON
-`[{"path", "kind", "line", "text"}, ...]`); **2** — invalid input or Git failure (message on stderr).
-
-### `python -m marginalia skill`
-
-```
+python -m marginalia guard --base <rev> --section <spec> [--section <spec> ...] [--level N] <path>...
 python -m marginalia skill <name> <input_path>
+python -m marginalia.host --config <host.yaml> <component>
 ```
 
-`name` is one of `review`, `ghostwrite`, `observe`, `append`, `callout`. Reads JSON from `input_path`
-(see [Skills](#skills)). On success prints `{"text", "artifacts"}` to stdout and exits **0**. Input
-errors exit **2** (message on stderr).
+- `guard`: compares each `<path>` with its text at `<rev>` (`git show`) and reports edits outside the `--section` specs. `--level` is the default heading level (default `2`). On violations, stdout is JSON `[{"path", "kind", "line", "text"}, ...]`.
+- `skill`: reads JSON from `<input_path>` and runs the skill `<name>`. Prints `{"text", "artifacts"}` to stdout. For names and input, see [Skills](#skills).
+- `marginalia.host`: `<component>` is one of `runner`, `webchat`, `scheduler`, `check`. `check` runs startup validation and exits. The host needs `ghdag` and `mltgnt`.
 
-### `python -m marginalia.host`
-
-```
-python -m marginalia.host --config <host.yaml> {runner,webchat,scheduler,check}
-```
-
-- `check` — Run startup validation and exit (no long-running process).
-- `runner` — `ghdag run` on jobs under the configured state directory.
-- `webchat` — Web chat UI for persona turns.
-- `scheduler` — Cron-style actions for review, observe, and callout.
-
-Startup checks require `ghdag` and `mltgnt` when using the host.
+| Command | Exit | Case |
+|---|---|---|
+| `guard` | 0 | No violation |
+| `guard` | 1 | An edit outside the writable sections |
+| `guard` | 2 | Invalid input or Git failure (unknown `--base`, `--level 9`); message on stderr |
+| `skill` | 0 | Success, or a bad `payload` (the reason is in `text`) |
+| `skill` | 2 | Unreadable or non-object JSON input, bad `context`, missing context key, relative `note_path`, `parent` not shallower than the heading |
+| `marginalia.host` | 0 | Success (for example a passing `check`) |
+| `marginalia.host` | 1 | Missing config file or failed startup validation |
+| `marginalia.host` | 2 | Missing or invalid arguments |
 
 ## Skills
 
-Bundled skills live under `skills/<name>/SKILL.md`. Integrators can copy the pattern: author your own
-`SKILL.md` and set `run` to `["python3", "-m", "marginalia", "skill", "<name>"]`.
+Bundled skills live under `skills/<name>/SKILL.md`. To add your own, write a `SKILL.md` whose `run` is `["python3", "-m", "marginalia", "skill", "<name>"]`.
 
-Each skill reads one JSON object from the path passed on the CLI:
+Each skill reads one JSON object with these fields:
 
 | Field | Role |
 |---|---|
 | `name` | Declaration name (for example `MARGINALIA_REVIEW`) |
 | `payload` | Skill-specific body; always includes `"version": 1` |
-| `context` | Host-provided strings (absolute paths where noted); optional `<skill>_parent` keys |
+| `context` | Host-provided strings; each skill also accepts an optional `<skill>_parent` key |
 
-| Skill | Declaration | Payload (`version: 1`) | Required `context` keys | Optional `context` |
-|---|---|---|---|---|
-| `review` | `MARGINALIA_REVIEW` | `{"body": "<markdown without subheadings>"}` | `note_path`, `review_heading`, `persona_name` | `review_parent` |
-| `ghostwrite` | `MARGINALIA_GHOSTWRITE` | `{"items": [{"date": "YYYY-MM-DD", "body": "..."}]}` | `notes_dir`, `ghostwrite_heading` | `ghostwrite_parent` |
-| `observe` | `MARGINALIA_OBSERVE` | `{"digest": "<64 hex>", "body": "..."}` | `note_path`, `review_heading`, `observe_heading`, `observe_state_dir`, `persona_name` | `observe_parent` |
-| `append` | `MARGINALIA_APPEND` | `{"entries": [{"time": "HH:MM or empty", "text": "..."}]}` (1–7 entries) | `note_path`, `append_heading` | `append_parent` |
-| `callout` | `MARGINALIA_CALLOUT` | `{"text": "<question>", "at": "<ISO timestamp>"}` | `note_path`, `callout_heading` | `callout_parent` |
+| Skill | Declaration | Payload (`version: 1`) | Required `context` keys |
+|---|---|---|---|
+| `review` | `MARGINALIA_REVIEW` | `{"body": "<markdown without subheadings>"}` | `note_path`, `review_heading`, `persona_name` |
+| `ghostwrite` | `MARGINALIA_GHOSTWRITE` | `{"items": [{"date": "YYYY-MM-DD", "body": "..."}]}` | `notes_dir`, `ghostwrite_heading` |
+| `observe` | `MARGINALIA_OBSERVE` | `{"digest": "<64 hex>", "body": "..."}` | `note_path`, `review_heading`, `observe_heading`, `observe_state_dir`, `persona_name` |
+| `append` | `MARGINALIA_APPEND` | `{"entries": [{"time": "HH:MM or empty", "text": "..."}]}` (1 to 7 entries) | `note_path`, `append_heading` |
+| `callout` | `MARGINALIA_CALLOUT` | `{"text": "<question>", "at": "<ISO timestamp>"}` | `note_path`, `callout_heading` |
 
-`needs` in each `skills/<name>/SKILL.md` matches the required `context` keys above. Parent keys must
-name a shallower section than the skill’s target heading.
+- Optional keys: `review_parent`, `ghostwrite_parent`, `observe_parent`, `append_parent`, `callout_parent`. A parent must name a shallower section than the target heading.
+- `note_path` and `notes_dir` must be absolute paths; a relative path exits with 2.
+- A bad `payload` exits with 0 and reports the reason in `text`. Bad `context` exits with 2 (see [CLI Reference](#cli-reference)).
+- `ghostwrite` needs a host that supplies `notes_dir` and `ghostwrite_heading`. The minimal host does not, so the skill does not work there.
 
 ## Configuration
 
@@ -176,8 +158,9 @@ ghdag settings such as the models file are read from `.ghdag/` in the directory 
 
 | Exception | Base class | When raised |
 |---|---|---|
-| `MarginaliaError` | `Exception` | Base type for library errors |
-| `DuplicateSectionError` | `MarginaliaError` | More than one matching writable section heading |
+| `MarginaliaError` | `Exception` | Base type for marginalia errors |
+| `DuplicateSectionError` | `MarginaliaError` | A section heading appears more than once. Raised by `find_section`, `append_to_section`, `replace_section`, and `check_edit` |
+| `ValueError` | `Exception` | `level` outside 1 to 6, an empty heading, or a `parent` that is not shallower than the heading. Raised by the public functions |
 
 ## Architecture
 
