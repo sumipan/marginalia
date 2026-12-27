@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `ghostwrite` accepts an optional `ghostwrite_dates` context key; when given, the payload dates must match it as a set, otherwise the skill exits 2 and writes no note.
+
 ### Changed
 
 - The `host` extra now requires `mltgnt[webchat]>=0.155.1`.

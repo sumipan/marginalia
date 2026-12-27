@@ -99,7 +99,7 @@ python -m marginalia.host --config <host.yaml> <component>
 | `guard` | 1 | An edit outside the writable sections |
 | `guard` | 2 | Invalid input or Git failure (unknown `--base`, `--level 9`); message on stderr |
 | `skill` | 0 | Success, or a bad `payload` (the reason is in `text`) |
-| `skill` | 2 | Unreadable or non-object JSON input, bad `context`, missing context key, relative `note_path`, `parent` not shallower than the heading |
+| `skill` | 2 | Unreadable or non-object JSON input, bad `context`, missing context key, relative `note_path`, `parent` not shallower than the heading, `ghostwrite` payload dates that differ from `ghostwrite_dates` |
 | `marginalia.host` | 0 | Success (for example a passing `check`) |
 | `marginalia.host` | 1 | Missing config file or failed startup validation |
 | `marginalia.host` | 2 | Missing or invalid arguments |
@@ -114,7 +114,7 @@ Each skill reads one JSON object with these fields:
 |---|---|
 | `name` | Declaration name (for example `MARGINALIA_REVIEW`) |
 | `payload` | Skill-specific body; always includes `"version": 1` |
-| `context` | Host-provided strings; each skill also accepts an optional `<skill>_parent` key |
+| `context` | Host-provided strings, except `ghostwrite_dates`, a list of dates; each skill also accepts an optional `<skill>_parent` key |
 
 | Skill | Declaration | Payload (`version: 1`) | Required `context` keys |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Each skill reads one JSON object with these fields:
 | `append` | `MARGINALIA_APPEND` | `{"entries": [{"time": "HH:MM or empty", "text": "..."}]}` (1 to 7 entries) | `note_path`, `append_heading` |
 | `callout` | `MARGINALIA_CALLOUT` | `{"text": "<question>", "at": "<ISO timestamp>"}` | `note_path`, `callout_heading` |
 
-- Optional keys: `review_parent`, `ghostwrite_parent`, `observe_parent`, `append_parent`, `callout_parent`. A parent must name a shallower section than the target heading.
+- Optional keys: `review_parent`, `ghostwrite_parent`, `observe_parent`, `append_parent`, `callout_parent`. A parent must name a shallower section than the target heading. `ghostwrite` also accepts `ghostwrite_dates`, a list of `YYYY-MM-DD` strings; when given, the payload dates must match it as a set, otherwise the command exits 2 and no note is written.
 - `note_path` and `notes_dir` must be absolute paths. For exit codes, see [CLI Reference](#cli-reference).
 - `ghostwrite` needs a host that supplies `notes_dir` and `ghostwrite_heading`. The minimal host does not, so the skill does not work there.
 

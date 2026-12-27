@@ -28,7 +28,7 @@ def _declaration_path(
     ghostwrite_heading: str = "Ghostwritten",
     version: int = 1,
     payload: object | None = None,
-    context: dict[str, str] | None = None,
+    context: dict[str, object] | None = None,
 ) -> Path:
     ctx = {
         "notes_dir": str(notes_dir.resolve()),
@@ -248,3 +248,82 @@ def test_host_errors_exit_two(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert result.stdout == ""
     assert note.read_bytes() == before
+
+
+def _two_notes(tmp_path: Path) -> tuple[Path, list[Path]]:
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    paths = []
+    for day in ("2026-06-01", "2026-06-02"):
+        path = notes_dir / f"{day}.md"
+        path.write_text(f"## Notes\nhuman {day}\n## Ghostwritten\nold\n", encoding="utf-8")
+        paths.append(path)
+    return notes_dir, paths
+
+
+def _items(*days: str) -> list[dict[str, str]]:
+    return [{"date": day, "body": f"Voice {day}."} for day in days]
+
+
+def test_ghostwrite_dates_extra_date_rejected(tmp_path: Path) -> None:
+    notes_dir, paths = _two_notes(tmp_path)
+    before = [p.read_bytes() for p in paths]
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=_items("2026-06-01", "2026-06-02"),
+        context={"ghostwrite_dates": ["2026-06-01"]},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "2026-06-02" in result.stderr
+    assert [p.read_bytes() for p in paths] == before
+
+
+def test_ghostwrite_dates_missing_date_rejected(tmp_path: Path) -> None:
+    notes_dir, paths = _two_notes(tmp_path)
+    before = [p.read_bytes() for p in paths]
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=_items("2026-06-01"),
+        context={"ghostwrite_dates": ["2026-06-01", "2026-06-02"]},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "2026-06-02" in result.stderr
+    assert [p.read_bytes() for p in paths] == before
+
+
+def test_ghostwrite_dates_order_does_not_matter(tmp_path: Path) -> None:
+    notes_dir, paths = _two_notes(tmp_path)
+    input_path = _declaration_path(
+        tmp_path,
+        notes_dir=notes_dir,
+        items=_items("2026-06-01", "2026-06-02"),
+        context={"ghostwrite_dates": ["2026-06-02", "2026-06-01"]},
+    )
+    result = _run_apply(input_path)
+    assert result.returncode == 0
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        assert f"## Ghostwritten\nVoice {path.stem}.\n" in text
+
+
+def test_ghostwrite_dates_malformed_rejected(tmp_path: Path) -> None:
+    notes_dir, paths = _two_notes(tmp_path)
+    before = [p.read_bytes() for p in paths]
+    for value in ("2026-06-01", [], ["2026-13-01"], [1], ["2026-06-01", "2026-06-01"]):
+        input_path = _declaration_path(
+            tmp_path,
+            notes_dir=notes_dir,
+            items=_items("2026-06-01"),
+            context={"ghostwrite_dates": value},
+        )
+        result = _run_apply(input_path)
+        assert result.returncode == 2, value
+        assert result.stdout == ""
+        assert result.stderr.startswith("ghostwrite_dates"), value
+        assert [p.read_bytes() for p in paths] == before

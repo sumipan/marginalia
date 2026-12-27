@@ -28,4 +28,4 @@ End your reply with exactly one declaration line:
 
 `MARGINALIA_GHOSTWRITE: {"version": 1, "items": [{"date": "YYYY-MM-DD", "body": "..."}]}`
 
-Use a single line of JSON. Put newlines inside `body` as `\n`. The set of `date` values in your payload must match the set of `date` values in the materials JSON exactly (no missing, no extra, no duplicates).
+Use a single line of JSON. Put newlines inside `body` as `\n`. The set of `date` values in your payload must match the set of `date` values in the materials JSON exactly (no missing, no extra, no duplicates). The host can pass the expected dates, and the declaration is then rejected on any mismatch.

@@ -19,12 +19,29 @@ from marginalia.skills._io import (
 )
 
 
-def _require_context(data: dict[str, object]) -> tuple[Path, str, str | None]:
+def _optional_dates(data: dict[str, object]) -> frozenset[str] | None:
+    context = data["context"]
+    if "ghostwrite_dates" not in context:  # type: ignore[operator]
+        return None
+    value = context["ghostwrite_dates"]  # type: ignore[index]
+    if not isinstance(value, list) or not value:
+        host_fail("ghostwrite_dates must be a non-empty list of YYYY-MM-DD strings")
+    for element in value:
+        if not isinstance(element, str) or not _valid_calendar_date(element):
+            host_fail("ghostwrite_dates elements must be real YYYY-MM-DD dates")
+    if len(set(value)) != len(value):
+        host_fail("ghostwrite_dates must not contain duplicates")
+    return frozenset(value)
+
+
+def _require_context(
+    data: dict[str, object],
+) -> tuple[Path, str, str | None, frozenset[str] | None]:
     notes_dir, ghostwrite_heading = require_context(data, "notes_dir", "ghostwrite_heading")
     if not Path(notes_dir).is_absolute():
         host_fail("notes_dir must be an absolute path")
     parent = optional_context(data, "ghostwrite_parent")
-    return Path(notes_dir), ghostwrite_heading, parent
+    return Path(notes_dir), ghostwrite_heading, parent, _optional_dates(data)
 
 
 def _valid_calendar_date(value: str) -> bool:
@@ -94,7 +111,7 @@ def _apply_one_day(
 
 def main(input_path: str) -> NoReturn:
     data = load_input(input_path)
-    notes_dir, ghostwrite_heading, parent = _require_context(data)
+    notes_dir, ghostwrite_heading, parent, expected_dates = _require_context(data)
     check_parent(ghostwrite_heading, parent)
 
     payload_error = _validate_payload(data.get("payload"))
@@ -102,6 +119,12 @@ def main(input_path: str) -> NoReturn:
         emit(payload_error)
 
     items = data["payload"]["items"]  # type: ignore[index]
+    if expected_dates is not None:
+        actual = {item["date"] for item in items}
+        if actual != expected_dates:
+            extra = ", ".join(sorted(actual - expected_dates)) or "none"
+            missing = ", ".join(sorted(expected_dates - actual)) or "none"
+            host_fail(f"ghostwrite_dates mismatch: extra {extra}; missing {missing}")
     lines: list[str] = []
     for item in items:
         day = item["date"]
