@@ -66,6 +66,27 @@ python -m marginalia skill append input.json
 - **Skill**: a `skills/<name>/SKILL.md` that reads one JSON input and edits only its writable section.
 - **Persona**: a named agent, defined by a Markdown file in `agents_dir`, that writes reviews and chat replies.
 
+### How a note is protected
+
+- **The model does not edit files.** It writes the content in a declaration line, and the skill's code edits the note. For `callout`, the host builds the payload from the person's reply instead.
+- **Each skill edits a configured section.** The host passes the heading names in `context`. `append`, `observe` and `callout` add to the section body. `ghostwrite` replaces the section body. `review` replaces only the subsection named after the persona.
+- **Each skill checks its own edit.** It compares the text before and after with `check_edit`. When a line outside the writable sections was removed, changed or inserted, the skill does not write the note, and the reason is in `text`.
+- **`observe` also checks that the note did not change.** When the digest of the writable sections differs from the payload `digest`, it does not write the note.
+- **Skills do not commit.** To check a working tree before a commit, whoever made the edit, run `python -m marginalia guard`.
+- Lines inside fenced code blocks are not headings.
+
+### Materials v1
+
+`ghostwrite` writes from materials that the host collects. marginalia defines only the shape:
+
+```json
+{"version": 1, "items": [{"date": "2026-06-01", "materials": [{"time": "2026-06-01T12:00:00+00:00", "source": "chat", "text": "Had lunch in the park."}]}]}
+```
+
+- The host appends this JSON to the message for the model. marginalia code does not read it.
+- `source` is a free label such as `chat` or `post`.
+- The dates in the reply must be the same set as the dates in the materials. The command enforces this only when the host passes `ghostwrite_dates` (see [Skills](#skills)).
+
 ## Public API
 
 Names in `marginalia.__all__`. For section specs, `level`, and `parent`, see [Concepts](#concepts). For exceptions, see [Error Reference](#error-reference).
