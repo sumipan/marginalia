@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "marginalia"
-version = "0.3.1"
+version = "0.4.0.dev2"
 description = "Open-source annotations in the margins of notes written by people"
 authors = [{name = "sumipan"}]
 license = {text = "MIT"}
